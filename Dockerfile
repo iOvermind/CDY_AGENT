@@ -19,6 +19,11 @@ ARG GO_VERSION=1.27.4
 ARG GHIDRA_VERSION=12.2
 ARG GHIDRA_DATE=20261016
 ARG GHIDRA_SHA256=2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
+# draw.io 桌面版給 drawio-skill 匯出 PNG/SVG/PDF、把 Mermaid 轉成 .drawio 用（≥ 30 才有 Mermaid 轉換）。
+# 升版時三個值一起改：版本與官方 release 頁上兩個 .deb 的 SHA-256。
+ARG DRAWIO_VERSION=32.7.4
+ARG DRAWIO_SHA256_AMD64=ffd8c110f1df8cde26a7fbd801212bd8381d257879f424a2191ec4cc491aa50b
+ARG DRAWIO_SHA256_ARM64=562fe7e0e108342a60019cb3fbd8500b8ba3a3e532cb34b6ac63e5a7a98e998f
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -33,7 +38,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     GHIDRA_INSTALL_DIR=/opt/ghidra \
     REA_GHIDRA_CHECKPOINT_DIR=/home/dev/.cache/rea/ghidra-checkpoints
 
-ENV PATH="/opt/jdk/bin:/opt/npm-global/bin:/opt/rust/cargo/bin:/usr/local/go/bin:/opt/go-tools/bin:/home/dev/go/bin:/home/dev/.local/bin:${PATH}"
+ENV PATH="/opt/jdk/bin:/opt/npm-global/bin:/opt/uv/bin:/opt/rust/cargo/bin:/usr/local/go/bin:/opt/go-tools/bin:/home/dev/go/bin:/home/dev/.local/bin:${PATH}"
 
 # 基礎工具、搜尋與編輯器、Rust/Go 編譯需要的工具鏈依賴，以及工號選單用的 python3（只給選單用，
 # 同仁的專案請用 uv 自己裝 Python 版本與 venv）。
@@ -93,6 +98,25 @@ RUN case "$(dpkg --print-architecture)" in arm64) JDK_ARCH=aarch64 ;; *) JDK_ARC
 # uv：同仁自己用 `uv python install`、`uv venv` 管 Python 版本，裝在家目錄底下，跨重建保留。
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
+# drawio-skill 的外部工具：draw.io 桌面版（官方 .deb，固定版本、驗 SHA-256）、xvfb（無頭執行）、
+# Graphviz（自動排版）。libasound2、libgbm1 是 draw.io（Electron）要、.deb 卻沒宣告的依賴。容器裡要經 rootfs 的 /usr/local/bin/drawio 包裝才跑得起來（xvfb、--no-sandbox）。
+RUN ARCH="$(dpkg --print-architecture)" \
+    && case "$ARCH" in arm64) SHA="${DRAWIO_SHA256_ARM64}" ;; *) SHA="${DRAWIO_SHA256_AMD64}" ;; esac \
+    && curl -fsSL "https://github.com/jgraph/drawio-desktop/releases/download/v${DRAWIO_VERSION}/drawio-${ARCH}-${DRAWIO_VERSION}.deb" -o /tmp/drawio.deb \
+    && echo "${SHA}  /tmp/drawio.deb" | sha256sum -c - \
+    && apt-get update && apt-get install -y --no-install-recommends /tmp/drawio.deb graphviz libasound2 libgbm1 xauth xvfb \
+    && rm -rf /var/lib/apt/lists/* /tmp/drawio.deb \
+    && test -x /opt/drawio/drawio && dot -V
+
+# markitdown（PDF、Office、HTML、圖片等轉 Markdown）與它的 MCP 伺服器，用 uv 裝在 /opt/uv：
+# markitdown-mcp 本身就依賴 markitdown[all]，裝在同一個環境並一起露出 markitdown 指令。
+# Python 也由 uv 裝在 /opt/uv/python（不放家目錄，見檔頭）。這些 UV_* 只在這一步設，
+# 同仁自己的 `uv tool install` 照常裝在家目錄。
+RUN UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/opt/uv/bin UV_CACHE_DIR=/tmp/uv-cache \
+        uv tool install --python 3.12 markitdown-mcp --with-executables-from markitdown \
+    && rm -rf /tmp/uv-cache \
+    && markitdown --version && test -x /opt/uv/bin/markitdown-mcp
+
 # 非 root 使用者 dev，UID/GID 對齊 NAS 上的資料擁有者（3000:3000）。
 RUN userdel -r node \
     && (groupdel node 2>/dev/null || true) \
@@ -108,7 +132,7 @@ RUN printf 'export PATH="%s"\n' "${PATH}" > /etc/profile.d/00-agent-path.sh
 COPY --chmod=755 rootfs/usr/local/bin/ /usr/local/bin/
 COPY --chmod=644 rootfs/etc/tmux.conf /etc/tmux.conf
 COPY --chmod=644 rootfs/etc/ssh/ssh_config.d/ /etc/ssh/ssh_config.d/
-COPY --chmod=644 plugins.txt claude-settings.json skills-zh.json /opt/agent/
+COPY --chmod=644 plugins.txt skills.txt claude-settings.json skills-zh.json /opt/agent/
 
 USER dev
 WORKDIR /workspace

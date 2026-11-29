@@ -2,7 +2,7 @@
 """CDY_AGENT 說明頁：預裝了哪些工具、Claude plugin／技能、快捷鍵與常用指令。
 
 選單按 ? 會打開這頁；在 shell 裡也可以直接打 agent-help。
-Claude 的 plugin 與技能清單是即時從 ~/.claude/plugins 讀的，裝了什麼就列什麼。
+Claude 的 plugin 與技能清單是即時從 ~/.claude/plugins 與 ~/.claude/skills 讀的，裝了什麼就列什麼。
 """
 import json
 import os
@@ -221,8 +221,35 @@ def plugins():
     return out
 
 
+STANDALONE = "獨立技能"
+STANDALONE_INTRO = "直接放在 ~/.claude/skills、不屬於任何 plugin 的技能"
+STANDALONE_NOTE = "預裝的（見 /opt/agent/skills.txt）原始碼在 /workspace/developer，每次容器啟動自動 git pull 更新"
+
+
+def standalone_skills():
+    """~/.claude/skills/<名稱>/SKILL.md → (STANDALONE, [(技能, 標籤, 說明, 子指令)], [])；沒有就回 None。
+    中文對照的 key 是「skills/技能」。"""
+    root = os.path.join(HOME, ".claude/skills")
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return None
+    rows_ = []
+    for d in names:
+        f = os.path.join(root, d, "SKILL.md")
+        if not os.path.isfile(f):
+            continue
+        n, desc, flags = frontmatter(f)
+        n = n or d
+        tag, note = trigger("skills", n, flags)
+        rows_.append((n, tag, zh("skills", n, desc or "") + note, subcommands("skills", n, f)))
+    return (STANDALONE, rows_, []) if rows_ else None
+
+
 MCP_INTRO = {
     "codegraph": "把專案建成符號圖給 Claude 查；在專案目錄先跑 codegraph init",
+    "markitdown": "把網址或檔案（PDF、Word、Excel、PowerPoint、HTML、圖片等）轉成 Markdown 給 Claude 讀；"
+                  "本機檔案用 file:// 加絕對路徑，例如 file:///workspace/<工號>/報告.pdf",
     "rea": "逆向工程工具（反編譯、字串／符號搜尋、網頁與 Electron 分析等），搭配 /reverse-engineer-anything",
 }
 
@@ -305,6 +332,9 @@ def render():
 
     o.append(h1("Claude plugin 與技能"))
     ps = plugins()
+    extra = standalone_skills()
+    if extra:
+        ps.append(extra)
     if not ps:
         o.append(f"  {DIM}還沒裝好（容器剛啟動時會在背景安裝，log：~/.cache/agent-seed.log）{RST}")
     else:
@@ -312,11 +342,13 @@ def render():
         o.append(f"  {TAG_PASSIVE} 不用自己打，執行其他技能時會被載入")
         o.append(f"  {TAG_MANUAL} 要自己在 claude 裡打 /名稱 才會用")
     for pid, skills, agents in ps:
-        intro = PLUGIN_INTRO.get(pid.split("@")[0], "")
+        if pid == STANDALONE:
+            intro, note = STANDALONE_INTRO, STANDALONE_NOTE
+        else:
+            intro, note = PLUGIN_INTRO.get(pid.split("@")[0], ""), PLUGIN_NOTE.get(pid.split("@")[0])
         o.append(f"\n  {B}{GRN}{pid}{RST}" + (f"  {intro}" if intro else ""))
         if pid.endswith("-lsp@claude-plugins-official"):
             o.append(f"    {DIM}語言伺服器：讓 Claude 能跳轉定義、找引用、看編譯錯誤{RST}")
-        note = PLUGIN_NOTE.get(pid.split("@")[0])
         if note:
             o.append(f"    {DIM}{note}{RST}")
         if skills:
@@ -361,6 +393,9 @@ def render():
         ("jq", "處理 JSON"),
         ("nvim / vim", "編輯器"),
         ("htop / tree", "看程序／目錄樹"),
+        ("markitdown", "把 PDF、Word、Excel、PowerPoint、HTML、圖片等轉成 Markdown：markitdown 檔案.pdf -o 檔案.md"),
+        ("drawio", "draw.io 桌面版 CLI（已包成無頭執行）：drawio -x -f png -o 圖.png 圖.drawio；drawio-skill 匯出用"),
+        ("dot", "Graphviz；drawio-skill 自動排版用"),
     ]))
 
     o.append(h1("CDY_AGENT 指令"))
@@ -371,7 +406,8 @@ def render():
     ]))
 
     o.append(h1("目錄"))
-    dirs = [("/workspace/<工號>", "自己的工作目錄（NAS 上，大家看得到彼此的）"), ("~ (/home/dev)", "共用家目錄：Agent 登入、設定、快取")]
+    dirs = [("/workspace/<工號>", "自己的工作目錄（NAS 上，大家看得到彼此的）"), ("~ (/home/dev)", "共用家目錄：Agent 登入、設定、快取"),
+            ("/workspace/developer", "預裝獨立技能的原始碼（drawio-skill 等），容器啟動時自動 git pull；別在裡面改東西，會擋住更新")]
     if ROLE == "admin":
         dirs.insert(0, ("/repos", "admin 專用：所有 repo 的上層目錄（mr、tokei 管理）"))
     o.append(rows(dirs))

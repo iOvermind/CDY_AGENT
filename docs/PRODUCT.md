@@ -44,6 +44,6 @@ none
 ## Evidence on Hand
 
 - 實際部署設定：`compose.hub.yaml`；本機驗證：`compose.yaml`。
-- 預裝的 plugin 清單：`plugins.txt`；技能中文說明：`skills-zh.json`。
+- 預裝的 plugin 清單：`plugins.txt`；獨立技能清單：`skills.txt`；技能中文說明：`skills-zh.json`。
 - 容器行為：`rootfs/usr/local/bin/`（登入、選單、說明頁、git 身分、啟動補齊）。
 - 沒有：使用統計、同仁的回饋紀錄、正式的使用規範文件。

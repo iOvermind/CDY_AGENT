@@ -1,0 +1,6 @@
+# 容器啟動時自動抓取並更新的獨立技能（不是 Claude marketplace，claude plugin 裝不了的；見 rootfs/usr/local/bin/agent-seed）。
+#
+# 格式：技能名稱  來源(GitHub owner/repo)  技能在 repo 裡的子目錄
+# repo 抓到 /workspace/developer/<repo 名稱>，每次容器啟動 git pull 更新；
+# ~/.claude/skills/<技能名稱> 是指向該子目錄的 symlink（子目錄裡要有 SKILL.md）。
+drawio-skill  Agents365-ai/drawio-skill  skills/drawio-skill

@@ -31,7 +31,7 @@ sudo install -d -o 3000 -g 3000 -m 700 /path/to/tmux /path/to/admin-ssh /path/to
 
 | host 路徑 | 掛到 | 誰用 | 內容 |
 | :--- | :--- | :--- | :--- |
-| `/path/to/workspace` | `/workspace` | agent、admin | 同仁的程式碼：`/workspace/<工號>`（啟動時自動建立） |
+| `/path/to/workspace` | `/workspace` | agent、admin | 同仁的程式碼：`/workspace/<工號>`（啟動時自動建立）；`/workspace/developer` 放預裝獨立技能的原始碼（agent 容器啟動時自動抓取與更新） |
 | `/path/to/home` | `/home/dev` | agent、admin | Agent 登入憑證、plugin、個人設定、uv/cargo/go 的快取 |
 | `/path/to/tmux` | `/tmp/tmux-3000` | agent、admin | tmux socket |
 | `/path/to/repos` | `/repos` | admin | 放所有 repo 的上層目錄 |

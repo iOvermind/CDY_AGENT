@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# 依 /opt/agent/plugins.txt 補齊 Claude marketplace 與 plugin，並註冊 codegraph MCP。
+# 依 /opt/agent/plugins.txt 補齊 Claude marketplace 與 plugin、依 /opt/agent/skills.txt 抓取並更新
+# 獨立技能，並註冊 codegraph、markitdown 兩個 MCP。
 #
 # 只補「還沒有的」：已經加過的 marketplace、裝過的 plugin 不重做，同仁自己另外裝的也不動。
 # 清單裡的東西若被手動移除，下次容器啟動會再裝回來；不想要就從 plugins.txt 拿掉。
 # 要更新已裝的 plugin，在容器內自己跑 `claude plugin marketplace update`。
+# 獨立技能不一樣：每次啟動都 git pull 到最新（抓不到就沿用舊版）。
 set -uo pipefail
 
 LIST=/opt/agent/plugins.txt
@@ -39,11 +41,56 @@ while read -r name source plugins; do
   done
 done < "$LIST"
 
-if claude mcp get codegraph >/dev/null 2>&1; then
-  echo 'MCP 已存在：codegraph'
-else
-  echo '註冊 MCP：codegraph'
-  claude mcp add -s user codegraph -- codegraph serve --mcp || echo '!! 註冊 codegraph 失敗'
-fi
+# ── 獨立技能 ────────────────────────────────────────────
+# repo 放 /workspace/developer/<repo 名稱>（NAS 上、跨重建保留），~/.claude/skills/<技能> 指過去。
+SKILL_LIST=/opt/agent/skills.txt
+DEV_DIR=/workspace/developer
+SKILLS_DIR="$HOME/.claude/skills"
+mkdir -p "$DEV_DIR" "$SKILLS_DIR"
+export GIT_TERMINAL_PROMPT=0  # 背景執行，抓不到就失敗，不要卡在問帳密
+
+while read -r name source subdir; do
+  case "$name" in ''|'#'*) continue ;; esac
+  repo="$DEV_DIR/${source##*/}"
+
+  if [ -d "$repo/.git" ]; then
+    echo "更新技能 repo：$repo"
+    git -C "$repo" pull --ff-only -q || echo "!! 更新 $repo 失敗，沿用舊版"
+  elif [ -e "$repo" ]; then
+    echo "!! $repo 已存在但不是 git repo，略過 $name"
+    continue
+  else
+    echo "抓取技能 repo：$source → $repo"
+    # NAS 掛載的目錄權限位元常被改寫，關掉 fileMode 才不會一堆假變更擋住之後的 pull。
+    git clone -q --depth 1 -c core.fileMode=false "https://github.com/$source.git" "$repo" \
+      || { echo "!! 抓取 $source 失敗"; continue; }
+  fi
+
+  target="$repo/$subdir"
+  link="$SKILLS_DIR/$name"
+  if [ ! -f "$target/SKILL.md" ]; then
+    echo "!! $target 裡沒有 SKILL.md，略過 $name"
+  elif [ -e "$link" ] && [ ! -L "$link" ]; then
+    echo "!! $link 已存在且不是 symlink（同仁自己裝的？），不動它"
+  elif [ "$(readlink "$link" 2>/dev/null)" = "$target" ]; then
+    echo "技能已連結：$name"
+  else
+    echo "連結技能：$link → $target"
+    ln -sfn "$target" "$link"
+  fi
+done < "$SKILL_LIST"
+
+# ── MCP ───────────────────────────────────────────────────
+add_mcp() {
+  local name="$1"; shift
+  if claude mcp get "$name" >/dev/null 2>&1; then
+    echo "MCP 已存在：$name"
+  else
+    echo "註冊 MCP：$name"
+    claude mcp add -s user "$name" -- "$@" || echo "!! 註冊 $name 失敗"
+  fi
+}
+add_mcp codegraph codegraph serve --mcp
+add_mcp markitdown markitdown-mcp
 
 echo "== $(date '+%F %T') agent-seed 結束"

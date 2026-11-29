@@ -17,6 +17,8 @@
 | Go | 1.27.4（`Dockerfile` 的 `ARG GO_VERSION`） | 預裝給同仁用的工具鏈 |
 | Ghidra | 12.2（`Dockerfile` 的 `ARG GHIDRA_VERSION`、`GHIDRA_DATE`、`GHIDRA_SHA256`，三個一起改） | rea plugin 的原生反編譯引擎；REA 要求 12.2 以上 |
 | JDK | Temurin 25（建 image 時取 25 的最新修正版） | Ghidra 用 |
+| draw.io 桌面版 | 32.7.4（`Dockerfile` 的 `ARG DRAWIO_VERSION`、`DRAWIO_SHA256_AMD64`、`DRAWIO_SHA256_ARM64`，三個一起改） | drawio-skill 匯出圖片、Mermaid 轉 .drawio；≥ 30 才有 Mermaid 轉換 |
+| markitdown、markitdown-mcp | 不鎖版本（建 image 時取最新），用 uv 裝在 `/opt/uv`，Python 3.12 也由 uv 裝在 `/opt/uv/python` | 文件轉 Markdown 的指令與 MCP |
 
 **作業系統限制**：正式 image 只建 linux/amd64。在 Apple Silicon 上 `./build.sh` 建的是本機架構（arm64），只能驗證「建得起來、跑得動」（Ghidra 官方壓縮檔沒有 arm64 的原生反編譯器，本機 arm64 版 rea 不能反編譯原生程式）；`./push-hub.sh` 建 amd64 要靠模擬，很慢。
 
@@ -57,7 +59,7 @@ open http://127.0.0.1:7681
 
 本機版多 `peek`、`peek-admin` 兩個 socat 容器，把 `127.0.0.1:7681`（同仁）與 `127.0.0.1:7682/admin`（admin，工號 `ADMIN1`、密碼 `test`）轉進 internal 網路；正式的 `compose.hub.yaml` 沒有它們。要連 Cloudflare Tunnel 一起測：在 `.env` 填 `TUNNEL_TOKEN`，再 `docker compose --profile tunnel up -d`。
 
-**修改後如何反映**：`rootfs/`、`plugins.txt`、`claude-settings.json`、`skills-zh.json` 都是 `COPY` 進 image 的，改完要 `./build.sh` 再 `docker compose up -d` 重建容器。`egress/squid.conf` 同樣烤在 egress image 裡。
+**修改後如何反映**：`rootfs/`、`plugins.txt`、`skills.txt`、`claude-settings.json`、`skills-zh.json` 都是 `COPY` 進 image 的，改完要 `./build.sh` 再 `docker compose up -d` 重建容器。`egress/squid.conf` 同樣烤在 egress image 裡。
 
 **除錯**：
 
@@ -75,9 +77,10 @@ CDY_AGENT/
 ├─ Dockerfile                 agent image（同仁與 admin 共用，用 AGENT_ROLE 區分）
 ├─ egress/                    egress proxy（squid）image 與黑名單設定
 ├─ rootfs/
-│  ├─ usr/local/bin/          容器裡的指令：入口、登入、選單、說明頁、git 身分、補齊 plugin
+│  ├─ usr/local/bin/          容器裡的指令：入口、登入、選單、說明頁、git 身分、補齊 plugin、drawio 包裝
 │  └─ etc/                    tmux 設定、SSH 經 proxy 的設定
 ├─ plugins.txt                容器啟動時補齊的 Claude marketplace 與 plugin
+├─ skills.txt                 容器啟動時抓取並更新的獨立技能（不是 marketplace 的）
 ├─ claude-settings.json       ~/.claude/settings.json 的預設值（不存在時才寫入）
 ├─ skills-zh.json             說明頁的技能中文對照
 ├─ compose.yaml               本機驗證
@@ -111,9 +114,9 @@ CDY_AGENT/
 | 入口 | 補齊家目錄、建立工號 workspace、背景跑 `agent-seed`、啟動 ttyd | `agent-entrypoint`；環境變數 `AGENT_ROLE`、`AGENT_USERS`、`AGENT_ADMINS`、`TTYD_BASE_PATH`、`TTYD_CREDENTIAL` | 無 | ttyd、登入 |
 | 登入 | 輸入工號、admin 驗密碼，交給選單 | `agent-login`（ttyd 執行的指令）；不合法或不在清單的工號一律拒絕 | 無 | 選單 |
 | 選單 | 工號專屬的 tmux socket 與 session 選單；admin 版列出所有工號 | `agent-selector [--admin] <工號>`；設定 session 的 `AGENT_USER` | tmux socket 目錄（agent 與 admin 容器共用同一個 host 目錄） | tmux、說明頁 |
-| 說明頁 | 列出快捷鍵、已安裝的 plugin 與技能、工具、網路限制 | `agent-help` | 讀 `~/.claude/plugins` 與 `/opt/agent/skills-zh.json` | 無 |
+| 說明頁 | 列出快捷鍵、已安裝的 plugin 與技能、工具、網路限制 | `agent-help` | 讀 `~/.claude/plugins`、`~/.claude/skills` 與 `/opt/agent/skills-zh.json` | 無 |
 | git 身分 | 每個工號自己的 gitconfig 與 SSH 金鑰 | `agent-git-setup`（設定）、`agent-git-ssh`（`GIT_SSH_COMMAND`） | 依 `AGENT_USER` 挑 `/workspace/<工號>/.agent/ssh/id_ed25519`，沒有就退回一般 ssh | ssh、egress |
-| 補齊 plugin | 依 `plugins.txt` 補齊 marketplace、plugin、codegraph MCP，只補沒有的 | `agent-seed` | 無 | claude CLI、egress |
+| 補齊 plugin | 依 `plugins.txt` 補齊 marketplace、plugin，只補沒有的；依 `skills.txt` 抓取並 `git pull` 獨立技能到 `/workspace/developer`、連結到 `~/.claude/skills`；註冊 codegraph、markitdown MCP | `agent-seed` | 無 | claude CLI、git、egress |
 | egress | 所有對外連線的唯一出口，擋私網段 | HTTP proxy `egress:3128` | `egress/squid.conf` | 無 |
 
 依賴方向：入口 → 登入 → 選單 → 說明頁；agent 容器的一切對外連線都經 egress，egress 不依賴 agent。
@@ -125,7 +128,8 @@ CDY_AGENT/
 | 環境變數 `AGENT_ROLE`、`AGENT_USERS`、`AGENT_ADMINS`、`AGENT_ADMIN_PASSWORD_HASH`、`TTYD_BASE_PATH`、`TTYD_CREDENTIAL` | compose | 入口、登入 | 部署設定的全部契約，說明見 `DEPLOY.md` §3 |
 | `AGENT_USER` | 選單 | git 身分、說明頁 | tmux session 的工號 |
 | `plugins.txt` 的格式 | 本 repo | `agent-seed` | 一行：`marketplace名稱  owner/repo  [plugin ...]`，`#` 開頭是註解 |
-| `skills-zh.json` | 本 repo | 說明頁 | key 是 `plugin名稱/技能名稱`，value 是中文說明 |
+| `skills.txt` 的格式 | 本 repo | `agent-seed` | 一行：`技能名稱  owner/repo  技能在 repo 裡的子目錄`（子目錄裡要有 `SKILL.md`），`#` 開頭是註解 |
+| `skills-zh.json` | 本 repo | 說明頁 | key 是 `plugin名稱/技能名稱`（獨立技能是 `skills/技能名稱`），value 是中文說明 |
 | `http://agent:7681`、`http://admin:7681` | ttyd | cloudflared | 健康檢查也打這裡 |
 
 ### 關鍵決策
@@ -273,7 +277,8 @@ bash tests/run.sh
 
 - 鎖檔：無。Agent CLI 與 npm 全域套件刻意不鎖版本（見 §5），ttyd 與 Go 以 `ARG` 鎖版本，uv 取 `ghcr.io/astral-sh/uv:latest`。
 - 安裝指令：在 `Dockerfile` 裡用 `npm install -g`、官方安裝腳本與 apt；不在 host 上安裝任何東西。
-- Claude plugin 的來源固定寫在 `plugins.txt`（GitHub `owner/repo`）。
+- Claude plugin 的來源固定寫在 `plugins.txt`、獨立技能寫在 `skills.txt`（都是 GitHub `owner/repo`）。獨立技能不鎖版本，每次容器啟動拉 repo 的預設分支最新版。
+- draw.io 桌面版以 `ARG` 鎖版本並驗 SHA-256；markitdown 由 uv 安裝，不鎖版本。
 
 ### 9.4 破壞性操作的保護
 
@@ -282,6 +287,7 @@ bash tests/run.sh
 | Agent 在 workspace 裡改檔、刪檔 | `/workspace/<工號>`、`/repos` | 沒有自動備份；唯一的保護是勤 commit／push |
 | 重建容器 | 容器內非掛載路徑的檔案 | 掛載的 host path 不受影響；放在 `/home/dev` 以外、未掛載的東西會消失 |
 | `agent-seed` 補 plugin | `~/.claude/plugins` | 只補沒有的，不覆蓋已登入的憑證，同仁自己裝的不動 |
+| `agent-seed` 更新獨立技能 | `/workspace/developer/<repo>`、`~/.claude/skills/<技能>` | 只做 `git pull --ff-only`，本機有改動或分歧就失敗並沿用舊版；`~/.claude/skills` 裡不是 symlink 的同名目錄（同仁自己裝的）不動 |
 
 ---
 
@@ -316,6 +322,18 @@ bash tests/run.sh
 - **症狀**：`git status` 列出所有檔案，`git diff` 只有 `old mode 100644` / `new mode 100755`。
 - **原因**：SMB 掛載把所有檔案回報成可執行。
 - **處置**：`git config core.fileMode false`。新加的可執行腳本要 `git add --chmod=+x <檔>`，並用 `git ls-files -s` 確認是 `100755`。
+
+#### 直接跑 /opt/drawio/drawio 當掉或沒輸出
+
+- **症狀**：draw.io 匯出時出現 `Missing X server or $DISPLAY`、`No usable sandbox`、或 EGL／MESA 錯誤，沒有產生檔案。
+- **原因**：容器沒有螢幕；`cap_drop: ALL` 與 `no-new-privileges` 讓 Chromium 的 sandbox 起不來。
+- **處置**：一律用 `drawio`（`/usr/local/bin/drawio` 包裝：沒有 `DISPLAY` 就套 `xvfb-run -a`，並在參數最後補 `--disable-gpu --no-sandbox`）。`--no-sandbox` 放在檔名前面會被當成輸入檔，所以包裝固定加在最後。
+
+#### drawio-skill 沒有更新
+
+- **症狀**：`/workspace/developer/drawio-skill` 停在舊版，`~/.cache/agent-seed.log` 有 `更新 … 失敗，沿用舊版`。
+- **原因**：`agent-seed` 只做 `git pull --ff-only`；有人在裡面改了檔案、或上游強制改寫歷史，就無法快轉。
+- **處置**：裡面沒有要保留的東西就整個刪掉，下次容器啟動會重新抓：`rm -rf /workspace/developer/drawio-skill`。
 
 ---
 

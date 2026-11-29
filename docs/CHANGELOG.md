@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### Added (新增)
+- 預裝 drawio-skill：用說的就能畫可編輯的 draw.io 圖（架構、UML、ERD、BPMN、網路、泳道等），也能從程式碼、Terraform、K8s、SQL、OpenAPI 產生，並匯出 PNG/SVG/PDF。在 claude 裡打 `/drawio-skill` 使用。原始碼放在 `/workspace/developer/drawio-skill`，每次容器啟動自動更新到最新版。
+- 預裝 draw.io 桌面版 32.7.4（`drawio` 指令，已包成無頭執行）與 Graphviz（`dot`），給 drawio-skill 匯出與自動排版用。
+- 預裝 markitdown：`markitdown` 指令把 PDF、Word、Excel、PowerPoint、HTML、圖片等轉成 Markdown；同時註冊 markitdown MCP，Claude 可以直接讀網址或檔案的內容。
+- 說明頁加上「獨立技能」區塊（`~/.claude/skills` 裡的技能）、markitdown MCP 與新工具的說明，目錄區塊列出 `/workspace/developer`。
+
 ---
 
 ## [1.2.0] - 2026-11-28

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# draw.io 桌面版 CLI 的包裝：容器裡沒有螢幕，也不能用 Chromium 的 sandbox（cap_drop ALL、no-new-privileges）。
+#
+# - 沒有 DISPLAY 就用 xvfb-run 開一個虛擬螢幕。
+# - --no-sandbox 一定要放在最後，放在檔名前面會被當成輸入檔（drawio-desktop#249）。
+# - --disable-gpu 避開沒有 GPU 時的 EGL／MESA 錯誤。
+# 本體在 /opt/drawio/drawio（官方 .deb 的安裝位置）。
+set -euo pipefail
+REAL=/opt/drawio/drawio
+
+if [ -n "${DISPLAY:-}" ]; then
+  exec "$REAL" "$@" --disable-gpu --no-sandbox
+fi
+exec xvfb-run -a "$REAL" "$@" --disable-gpu --no-sandbox

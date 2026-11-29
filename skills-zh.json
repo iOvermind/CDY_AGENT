@@ -1,5 +1,5 @@
 {
-  "_說明": "agent-help 用的中文對照。key 是「plugin/技能」；impeccable 子指令是「plugin/技能 子指令」。沒有對照的顯示原文。",
+  "_說明": "agent-help 用的中文對照。key 是「plugin/技能」；獨立技能（~/.claude/skills）是「skills/技能」；impeccable 子指令是「plugin/技能 子指令」。沒有對照的顯示原文。",
   "_被動": {
     "pstack/principle-": "/poteto-mode"
   },
@@ -130,5 +130,6 @@
   "ui-ux-pro-max/brand": "品牌語氣、視覺識別、訊息框架與品牌一致性：品牌內容、行銷素材、風格指南",
   "ui-ux-pro-max/banner-design": "設計社群、廣告、網站主視覺與印刷用的橫幅，提供多種美術方向",
   "ui-ux-pro-max/slides": "用 Chart.js 與設計 token 做有策略的 HTML 簡報：響應式版面、文案公式",
-  "rea/reverse-engineer-anything": "用 REA 逆向分析已發佈的產物：原生執行檔、.NET/Java 等託管程式、Electron/JavaScript、封裝檔、韌體、瀏覽器頁面；解釋功能、比較版本、反編譯、協助重建（一般原始碼專案不用它）"
+  "rea/reverse-engineer-anything": "用 REA 逆向分析已發佈的產物：原生執行檔、.NET/Java 等託管程式、Electron/JavaScript、封裝檔、韌體、瀏覽器頁面；解釋功能、比較版本、反編譯、協助重建（一般原始碼專案不用它）",
+  "skills/drawio-skill": "畫可編輯的 draw.io 圖（.drawio）：架構、UML／ERD／循序圖、BPMN、網路、泳道圖；可從描述或程式碼、Terraform、K8s、SQL、OpenAPI 產生，也能同步、查詢、審查、匯出 PNG/SVG/PDF 與發佈互動導覽（只要 Mermaid 就夠時不必用它）"
 }
