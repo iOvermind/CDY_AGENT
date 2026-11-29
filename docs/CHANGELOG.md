@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+---
+
+## [1.3.0] - 2026-11-29
+
 ### Added (新增)
 - 預裝 drawio-skill：用說的就能畫可編輯的 draw.io 圖（架構、UML、ERD、BPMN、網路、泳道等），也能從程式碼、Terraform、K8s、SQL、OpenAPI 產生，並匯出 PNG/SVG/PDF。在 claude 裡打 `/drawio-skill` 使用。原始碼放在 `/workspace/developer/drawio-skill`，每次容器啟動自動更新到最新版。
 - 預裝 draw.io 桌面版 32.7.4（`drawio` 指令，已包成無頭執行）與 Graphviz（`dot`），給 drawio-skill 匯出與自動排版用。
