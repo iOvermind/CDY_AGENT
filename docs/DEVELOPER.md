@@ -113,7 +113,7 @@ CDY_AGENT/
 | :--- | :--- | :--- | :--- | :--- |
 | 入口 | 補齊家目錄、建立工號 workspace、背景跑 `agent-seed`、啟動 ttyd（載入加了「檔案」按鈕的 index.html，見 `rootfs/usr/local/share/agent/files-button.html`） | `agent-entrypoint`；環境變數 `AGENT_ROLE`、`AGENT_USERS`、`AGENT_ADMINS`、`TTYD_BASE_PATH`、`TTYD_CREDENTIAL`、`AGENT_FILES_URL` | 無 | ttyd、登入 |
 | 登入 | 輸入工號、admin 驗密碼，交給選單 | `agent-login`（ttyd 執行的指令）；不合法或不在清單的工號一律拒絕 | 無 | 選單 |
-| 選單 | 工號專屬的 tmux socket 與 session 選單；admin 版列出所有工號；一般工號登入時沒有 `main` 就建一個並跑 `claude --remote-control <工號>`（`ensure_main`） | `agent-selector [--admin] <工號>`；設定 session 的 `AGENT_USER` | tmux socket 目錄（agent 與 admin 容器共用同一個 host 目錄） | tmux、說明頁 |
+| 選單 | 工號專屬的 tmux socket 與 session 選單；admin 版列出所有工號；容器啟動時（`agent-entrypoint` 背景呼叫 `agent-selector --ensure-main <工號>`）與一般工號登入時，沒有 `main` 就建一個並跑 `claude --remote-control <工號>`（`ensure_main`） | `agent-selector [--admin] <工號>`；設定 session 的 `AGENT_USER` | tmux socket 目錄（agent 與 admin 容器共用同一個 host 目錄） | tmux、說明頁 |
 | 說明頁 | 列出快捷鍵、已安裝的 plugin 與技能、工具、網路限制 | `agent-help` | 讀 `~/.claude/plugins`、`~/.claude/skills` 與 `/opt/agent/skills-zh.json` | 無 |
 | git 身分 | 每個工號自己的 gitconfig 與 SSH 金鑰 | `agent-git-setup`（設定）、`agent-git-ssh`（`GIT_SSH_COMMAND`） | 依 `AGENT_USER` 挑 `/workspace/<工號>/.agent/ssh/id_ed25519`，沒有就退回一般 ssh | ssh、egress |
 | 補齊 plugin | 依 `plugins.txt` 補齊 marketplace、plugin，只補沒有的；依 `skills.txt` 抓取並 `git pull` 獨立技能到 `/workspace/developer`、連結到 `~/.claude/skills`；註冊 codegraph、markitdown MCP | `agent-seed` | 無 | claude CLI、git、egress |

@@ -2,10 +2,11 @@
 """工號專屬的 tmux session 選擇器。
 
 用法：agent-selector [--admin] <工號>
+      agent-selector --ensure-main <工號>   只確保 main 存在就結束（容器啟動時由 agent-entrypoint 呼叫）
 
 每個工號一個獨立的 tmux socket（tmux -L sock_<工號>），彼此看不到對方的 session。
-新 session 的工作目錄預設是 /workspace/<工號>。登入時沒有 main 就自動建一個並跑
-claude --remote-control <工號>（admin 不做）。在 tmux 裡按 Ctrl+B d 會回到這個選單；
+新 session 的工作目錄預設是 /workspace/<工號>。容器啟動時（--ensure-main）與登入時，沒有 main 就
+自動建一個並跑 claude --remote-control <工號>（admin 不做）。在 tmux 裡按 Ctrl+B d 會回到這個選單；
 選單按 u 換工號（結束程式，回到 agent-login）。
 
 --admin：預設目錄改成 AGENT_ADMIN_HOME（預設 /repos），選單除了自己的 session，也列出其他
@@ -399,12 +400,19 @@ def selector_ui(stdscr, view):
 def main():
     args = sys.argv[1:]
     admin = "--admin" in args
-    args = [a for a in args if a != "--admin"]
-    if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]+", args[0]):
-        print("用法：agent-selector [--admin] <工號>", file=sys.stderr)
+    only_main = "--ensure-main" in args
+    args = [a for a in args if a not in ("--admin", "--ensure-main")]
+    if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]+", args[0]) or (admin and only_main):
+        print("用法：agent-selector [--admin] <工號>｜agent-selector --ensure-main <工號>", file=sys.stderr)
         sys.exit(2)
 
     user = args[0]
+    if only_main:
+        tmux = Tmux(user)
+        os.makedirs(tmux.home_dir, exist_ok=True)
+        print(f"{user}：{'已建立 main' if ensure_main(tmux, user) else 'main 已存在或建立失敗'}")
+        return
+
     if admin:
         home = ADMIN_HOME if os.path.isdir(ADMIN_HOME) else WORKSPACE_ROOT
         tmux = Tmux(user, home_dir=home)

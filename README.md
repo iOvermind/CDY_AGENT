@@ -12,7 +12,7 @@
 瀏覽器 → Cloudflare Access → cloudflared → http://agent:7681（ttyd）
   → 輸入工號（只接受 AGENT_USERS 裡的值）
   → 該工號專屬的 tmux socket（sock_<工號>）與 session 選單
-  → 沒有 main 就自動建一個並跑 claude --remote-control <工號>，直接進去
+  → 進到容器啟動時就建好的 main（裡面跑著 claude --remote-control <工號>）
   → 新 session 的目錄：/workspace/<工號>
 ```
 
@@ -20,7 +20,7 @@
 
 - 用瀏覽器就能用 Claude Code、Gemini CLI、Codex CLI，三個 Agent 由一個人登入一次，所有人共用。
 - 每個工號有自己的 tmux session 選單與 workspace，彼此不會搶同一個畫面。
-- 登入時自動開好 `main` session，裡面的 claude 已啟用 Remote Control，可以從 claude.ai/code 或 Claude 手機 App 接著操作。
+- 容器啟動時幫每個工號開好 `main` session，裡面的 claude 已啟用 Remote Control，不用先登入網頁就能從 claude.ai/code 或 Claude 手機 App 接手。
 - 每個工號可以設定自己的 git 身分與 SSH 金鑰，用自己的 GitHub 帳號 commit 與 push。
 - admin 入口（同網域的 `/admin`）看得到所有工號的 session，並能管理放所有 repo 的 `/repos`。
 - 網頁版檔案管理（同網域的 `/files`，FileBrowser Quantum）：用瀏覽器上傳、下載、整理 `/workspace` 裡的檔案；各工號的 `.agent`（git 身分與 SSH 金鑰）不顯示在清單裡。終端機網頁右上角的「📁 檔案」按鈕會在新分頁打開它。
@@ -79,14 +79,15 @@
 ## 快速開始
 
 1. 打開 `https://<網域>/`，通過 Cloudflare Access → 看到「輸入工號」。
-2. 輸入你的工號（例如 `USER1`）→ 第一次（或 `main` 不在時）直接進到自動建好的 `main` session，目錄是 `/workspace/USER1`，裡面已經跑著 `claude --remote-control USER1`。
+2. 輸入你的工號（例如 `USER1`）→ 進到 session 選單，`main` 已經在清單裡（如果被關掉了，會補建並直接進去），目錄是 `/workspace/USER1`，裡面已經跑著 `claude --remote-control USER1`。
 3. 第一次使用時，由一個人在終端機裡分別執行 `claude`、`gemini`、`codex` 登入 → 憑證存在共用家目錄，之後所有人、重建容器都不用重新登入。Remote Control 要用 claude.ai 帳號登入（不能用 API key）。
 4. 在 `main` 裡直接用 claude，或打開 claude.ai/code、Claude 手機 App，從清單裡找名稱是你工號的 session 接著操作。
 5. 按 `Ctrl+B d` 回到 session 選單，可以再開其他 session。
 
 #### 自動開好的 main session
 
-- 一般工號每次登入時，如果自己的 `main` 不在（第一次、被關掉、容器重啟後），就自動建一個並直接附接進去；`main` 已經在的話照舊停在選單。admin 入口不做。
+- agent 容器啟動時，替 `AGENT_USERS` 裡每個工號建好 `main`（log：`~/.cache/agent-main.log`）。之後某個工號登入時如果 `main` 不在（被關掉了），就補建一個並直接附接進去；`main` 在的話照舊停在選單。admin 入口不做。
+- 容器剛建好、還沒有人登入過 claude 時，各 `main` 裡的 claude 會停在登入畫面；登入後要重建容器（或在各 `main` 裡重跑 `claude --remote-control <工號>`）才會開好 Remote Control。
 - `main` 裡是先開 shell 再打 `claude --remote-control <工號>`，claude 結束後 shell 還在。容器重啟後 claude 的對話不會自動接回，要接之前的對話就在 `main` 裡 `claude --resume`。
 - 大家共用同一個 claude.ai 登入，所以每個工號的 `main` 都會出現在同一個帳號的 Remote Control 清單裡，用工號當名稱區分；能登入那個帳號的人就能操作所有人的 `main`。
 

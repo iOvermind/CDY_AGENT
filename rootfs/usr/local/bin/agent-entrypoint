@@ -57,6 +57,20 @@ if [ "$ROLE" != admin ]; then
   nohup /usr/local/bin/agent-seed >> "$HOME/.cache/agent-seed.log" 2>&1 &
 fi
 
+# ── 各工號的 main session（背景跑）─────────────────────────
+# 每個工號開好 main，裡面跑 claude --remote-control <工號>，不用先登入網頁就能從手機 App 接手。
+# admin 容器不做（兩個容器共用 tmux socket 目錄，交給 agent 容器建）。
+if [ "$ROLE" != admin ] && [ "$count" -gt 0 ]; then
+  (
+    for raw in "${users[@]}"; do
+      u="$(printf '%s' "$raw" | tr -d '[:space:]')"
+      [[ "$u" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+      /usr/local/bin/agent-selector --ensure-main "$u"
+    done
+  ) >> "$HOME/.cache/agent-main.log" 2>&1 &
+  say '背景為各工號建立 main session（log：~/.cache/agent-main.log）'
+fi
+
 # ── ttyd ──────────────────────────────────────────────────
 title="CDY_AGENT"
 [ "$ROLE" = admin ] && title="CDY_AGENT admin"
