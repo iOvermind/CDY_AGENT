@@ -132,7 +132,19 @@ RUN printf 'export PATH="%s"\n' "${PATH}" > /etc/profile.d/00-agent-path.sh
 COPY --chmod=755 rootfs/usr/local/bin/ /usr/local/bin/
 COPY --chmod=644 rootfs/etc/tmux.conf /etc/tmux.conf
 COPY --chmod=644 rootfs/etc/ssh/ssh_config.d/ /etc/ssh/ssh_config.d/
+COPY --chmod=644 rootfs/usr/local/share/agent/ /usr/local/share/agent/
 COPY --chmod=644 plugins.txt skills.txt claude-settings.json skills-zh.json /opt/agent/
+
+# ttyd 的網頁加上右上角「檔案」按鈕（連到 /files 的 filebrowser）：從這版 ttyd 取出內建的 index.html，
+# 在 </body> 前插入按鈕，ttyd 啟動時用 -I 載入（連結網址由 agent-entrypoint 依 AGENT_FILES_URL 填入）。
+RUN ttyd -p 7999 true >/dev/null 2>&1 & TTYD_PID=$! \
+    && sleep 2 \
+    && curl -fsS http://127.0.0.1:7999/ -o /tmp/ttyd-index.html \
+    && kill "$TTYD_PID" \
+    && python3 -c 'import sys; s = open(sys.argv[1], encoding="utf-8").read(); b = open(sys.argv[2], encoding="utf-8").read(); assert s.count("</body>") == 1; open(sys.argv[3], "w", encoding="utf-8").write(s.replace("</body>", b + "</body>"))' \
+        /tmp/ttyd-index.html /usr/local/share/agent/files-button.html /opt/agent/ttyd-index.html \
+    && rm /tmp/ttyd-index.html \
+    && grep -q '__AGENT_FILES_URL__' /opt/agent/ttyd-index.html
 
 USER dev
 WORKDIR /workspace

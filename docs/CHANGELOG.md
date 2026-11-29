@@ -12,6 +12,8 @@
 - 預裝 draw.io 桌面版 32.7.4（`drawio` 指令，已包成無頭執行）與 Graphviz（`dot`），給 drawio-skill 匯出與自動排版用。
 - 預裝 markitdown：`markitdown` 指令把 PDF、Word、Excel、PowerPoint、HTML、圖片等轉成 Markdown；同時註冊 markitdown MCP，Claude 可以直接讀網址或檔案的內容。
 - 網頁版檔案管理：同網域的 `/files`（FileBrowser Quantum），用瀏覽器上傳、下載、整理 `/workspace` 裡的檔案，登入沿用 Cloudflare Access；各工號的 `.agent`（git 身分與 SSH 金鑰）不顯示在清單與搜尋裡（知道路徑仍下載得到）。部署要多建 `/path/to/filebrowser` 資料目錄，並在 Tunnel 加一條 `files*` 的 public hostname。
+- 終端機網頁右上角加上「📁 檔案」按鈕，點了在新分頁打開 `/files` 的檔案管理。連結可用 `AGENT_FILES_URL` 改，設成空字串就不顯示。
+- 登入時自動開好 `main` session：一般工號登入時如果沒有 `main`，就在 `/workspace/<工號>` 建一個、跑 `claude --remote-control <工號>` 並直接進去，可以從 claude.ai/code 或 Claude 手機 App 接著操作。被關掉或容器重啟後，下次登入會再建。admin 入口不做。
 - 說明頁加上「獨立技能」區塊（`~/.claude/skills` 裡的技能）、markitdown MCP 與新工具的說明，目錄區塊列出 `/workspace/developer`。
 
 ---

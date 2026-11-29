@@ -1,0 +1,9 @@
+<!-- CDY_AGENT：右上角的「檔案」按鈕，在新分頁開網頁版檔案管理。建 image 時插進 ttyd 的 index.html，
+     __AGENT_FILES_URL__ 由 agent-entrypoint 依 AGENT_FILES_URL 換掉（見 Dockerfile 與 agent-entrypoint）。 -->
+<a id="agent-files" href="__AGENT_FILES_URL__" target="_blank" rel="noopener" title="在新分頁開啟網頁版檔案管理（/workspace）">📁 檔案</a>
+<style>
+#agent-files{position:fixed;top:6px;right:16px;z-index:10;padding:2px 9px;border-radius:4px;
+  font:12px/1.6 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;color:#e6e6e6;
+  background:rgba(70,70,70,.6);text-decoration:none;opacity:.5;transition:opacity .15s,background .15s}
+#agent-files:hover,#agent-files:focus-visible{opacity:1;background:rgba(55,95,150,.95)}
+</style>

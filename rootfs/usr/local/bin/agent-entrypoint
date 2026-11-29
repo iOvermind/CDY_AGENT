@@ -66,6 +66,14 @@ if [ -n "${TTYD_BASE_PATH:-}" ]; then
   args+=(-b "$TTYD_BASE_PATH")
   say "ttyd base path：$TTYD_BASE_PATH"
 fi
+# 右上角「檔案」按鈕（見 Dockerfile）：AGENT_FILES_URL 預設 /files/（同網域的 filebrowser）；設成空字串就不顯示按鈕。
+FILES_URL="${AGENT_FILES_URL-/files/}"
+if [ -n "$FILES_URL" ] && [ -f /opt/agent/ttyd-index.html ]; then
+  html="$(< /opt/agent/ttyd-index.html)"
+  printf '%s\n' "${html//__AGENT_FILES_URL__/$FILES_URL}" > /tmp/ttyd-index.html
+  args+=(-I /tmp/ttyd-index.html)
+  say "檔案按鈕連到：$FILES_URL"
+fi
 if [ -n "${TTYD_CREDENTIAL:-}" ]; then
   args+=(-c "$TTYD_CREDENTIAL")
   say 'ttyd 已啟用帳密（TTYD_CREDENTIAL）'

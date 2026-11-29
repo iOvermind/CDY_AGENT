@@ -4,7 +4,8 @@
 用法：agent-selector [--admin] <工號>
 
 每個工號一個獨立的 tmux socket（tmux -L sock_<工號>），彼此看不到對方的 session。
-新 session 的工作目錄預設是 /workspace/<工號>。在 tmux 裡按 Ctrl+B d 會回到這個選單；
+新 session 的工作目錄預設是 /workspace/<工號>。登入時沒有 main 就自動建一個並跑
+claude --remote-control <工號>（admin 不做）。在 tmux 裡按 Ctrl+B d 會回到這個選單；
 選單按 u 換工號（結束程式，回到 agent-login）。
 
 --admin：預設目錄改成 AGENT_ADMIN_HOME（預設 /repos），選單除了自己的 session，也列出其他
@@ -215,6 +216,22 @@ def next_default_name(sessions):
     return f"work-{i}"
 
 
+def ensure_main(tmux, user):
+    """沒有 main 就在背景建一個，並在裡面打 claude --remote-control <工號>。回傳是否剛建立。
+
+    用 send-keys 打進 shell（而不是把 claude 當成 session 的指令），claude 結束後還留著 shell，
+    session 不會跟著消失。兩個分頁同時登入同一個工號時，後到的 new-session 會失敗，當作已經有了。
+    """
+    if any(s["name"] == "main" for s in tmux.sessions()):
+        return False
+    res = tmux.run("new-session", "-d", "-s", "main", "-c", tmux.home_dir, "-e", f"AGENT_USER={user}",
+                   capture_output=True)
+    if res.returncode != 0:
+        return False
+    tmux.run("send-keys", "-t", "main", f"claude --remote-control {user}", "Enter", capture_output=True)
+    return True
+
+
 def ask_new_name(stdscr, sessions):
     raw = prompt_string(stdscr, "請輸入新 Session 名稱", next_default_name(sessions))
     return safe_session_name(raw) if raw else ""
@@ -400,6 +417,13 @@ def main():
     if not sys.stdin.isatty():
         print("agent-selector: stdin 不是 TTY", file=sys.stderr)
         sys.exit(1)
+
+    # 一般工號登入時沒有 main 就自動建一個（claude 已開好 Remote Control），並直接附接進去；
+    # Ctrl+B d 回到選單。admin 不做。
+    if not admin and ensure_main(tmux, user):
+        sys.stdout.write("\033[2J\033[H")
+        sys.stdout.flush()
+        tmux.run("attach-session", "-t", "main")
 
     failures = 0
     while True:

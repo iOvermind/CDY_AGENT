@@ -422,6 +422,8 @@ def render():
     o.append(h1("提醒"))
     o.append("  ・所有工號在容器裡都是同一個帳號：彼此看得到檔案、也能附接別人的 session，請互相尊重。")
     o.append("  ・程式碼請勤 git commit / push，這是防止 Agent 誤刪檔案最有效的保護。")
+    o.append("  ・登入時沒有 main 會自動建一個並跑 claude --remote-control <工號>，可以從 claude.ai/code 或手機 App 接著用；")
+    o.append("    大家共用同一個 claude.ai 帳號，Remote Control 清單裡看得到所有工號的 main。")
     o.append("")
     return "\n".join(o)
 

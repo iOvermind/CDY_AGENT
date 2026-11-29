@@ -47,6 +47,7 @@ sudo install -d -o 3000 -g 3000 -m 700 /path/to/tmux /path/to/admin-ssh /path/to
 | `ADMIN_PASSWORD_HASH` | admin（→ `AGENT_ADMIN_PASSWORD_HASH`） | admin 密碼雜湊，產生方式見 §4 |
 | `AGENT_USERS` | agent | 可登入的工號，逗號分隔（例 `USER1,USER2`）。改完重新部署即可 |
 | `AGENT_ADMINS` | admin | admin 工號，逗號分隔（例 `ADMIN1`） |
+| `AGENT_FILES_URL` | agent、admin | 終端機網頁右上角「檔案」按鈕的連結，預設 `/files/`（同網域的 filebrowser）；設成空字串就不顯示按鈕。正式環境不用設 |
 | `TTYD_CREDENTIAL` | agent、admin | ttyd 的第二道帳密（`user:password`），留空就不啟用 |
 
 工號只允許英數字、底線、連字號。

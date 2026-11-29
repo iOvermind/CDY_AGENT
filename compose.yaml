@@ -19,6 +19,8 @@ services:
       AGENT_USERS: "USER1,USER2"
       TZ: Asia/Taipei
       TTYD_CREDENTIAL: ""
+      # 本機的 filebrowser 在另一個 port（peek-files），右上角「檔案」按鈕改連這裡。
+      AGENT_FILES_URL: http://127.0.0.1:7683/files/
     volumes:
       - ./data/workspace:/workspace
       - ./data/home:/home/dev
@@ -51,6 +53,8 @@ services:
       TTYD_BASE_PATH: /admin
       TZ: Asia/Taipei
       TTYD_CREDENTIAL: ""
+      # 本機的 filebrowser 在另一個 port（peek-files），右上角「檔案」按鈕改連這裡。
+      AGENT_FILES_URL: http://127.0.0.1:7683/files/
     volumes:
       - ./data/repos:/repos
       - ./data/workspace:/workspace
