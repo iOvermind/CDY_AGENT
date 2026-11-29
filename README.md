@@ -21,6 +21,7 @@
 - 每個工號有自己的 tmux session 選單與 workspace，彼此不會搶同一個畫面。
 - 每個工號可以設定自己的 git 身分與 SSH 金鑰，用自己的 GitHub 帳號 commit 與 push。
 - admin 入口（同網域的 `/admin`）看得到所有工號的 session，並能管理放所有 repo 的 `/repos`。
+- 網頁版檔案管理（同網域的 `/files`，FileBrowser Quantum）：用瀏覽器上傳、下載、整理 `/workspace` 裡的檔案；各工號的 `.agent`（git 身分與 SSH 金鑰）不顯示在清單裡。
 - 對外連線一律經過 egress proxy，連不到區域網路上的設備與主機本身。
 - 選單裡按 `?` 就有說明頁，列出快捷鍵、已安裝的 plugin 與技能（附中文說明）、語言工具與網路限制。
 
@@ -57,8 +58,8 @@
 
 1. 建資料目錄並交給 `3000:3000`（tmux、admin-ssh、家目錄的 `.ssh` 要 700）：
    ```sh
-   sudo mkdir -p /path/to/home /path/to/workspace
-   sudo chown -R 3000:3000 /path/to/home /path/to/workspace
+   sudo mkdir -p /path/to/home /path/to/workspace /path/to/filebrowser
+   sudo chown -R 3000:3000 /path/to/home /path/to/workspace /path/to/filebrowser
    sudo install -d -o 3000 -g 3000 -m 700 /path/to/tmux /path/to/admin-ssh /path/to/home/.ssh
    ```
 2. 把 `compose.hub.yaml` 的 `/path/to/...` 換成實際路徑，視需要改 `AGENT_USERS`、`AGENT_ADMINS`。
@@ -67,7 +68,7 @@
    ```sh
    docker compose -f compose.hub.yaml up -d
    ```
-5. 在 Cloudflare 設 Tunnel 的兩條 public hostname 與兩個 Access Application。
+5. 在 Cloudflare 設 Tunnel 的三條 public hostname（`/admin`、`/files`、`/`）與兩個 Access Application。
 
 產生密碼雜湊、Cloudflare 設定、admin 的 GitHub 金鑰、更新與回滾，見 [docs/DEPLOY.md](docs/DEPLOY.md)。
 

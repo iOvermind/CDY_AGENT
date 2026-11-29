@@ -2,9 +2,10 @@
 #
 #     ./build.sh
 #     docker compose up -d
-#     打開 http://127.0.0.1:7681（同仁）與 http://127.0.0.1:7682/admin（admin，密碼 test）
+#     打開 http://127.0.0.1:7681（同仁）、http://127.0.0.1:7682/admin（admin，密碼 test）、
+#     http://127.0.0.1:7683/files（檔案管理）
 #
-# agent、admin 只接 internal 網路，沒辦法直接 publish port，所以多 peek、peek-admin 把本機的
+# agent、admin、filebrowser 只接 internal 網路，沒辦法直接 publish port，所以多 peek、peek-admin、peek-files 把本機的
 # port 轉進去（只在本機驗證用，正式的 compose.hub.yaml 沒有它們）。
 # 要連 Cloudflare Tunnel 一起測：在 .env 填 TUNNEL_TOKEN，再 docker compose --profile tunnel up -d。
 
@@ -68,6 +69,67 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  # 網頁版檔案管理（FileBrowser Quantum）：https://<網域>/files，根目錄就是 /workspace（可讀寫）。
+  # 登入交給 Cloudflare Access（整個網域都在 Access 後面），filebrowser 本身不驗證（noauth）。
+  # 設定檔每次啟動由下面的 entrypoint 寫出，所以 Dockhand 只要貼這份 compose。
+  # 各工號的 .agent（gitconfig、SSH 私鑰）只是不顯示在清單與搜尋裡，知道路徑仍下載得到：不是存取控管。
+  filebrowser:
+    image: gtstef/filebrowser:2-stable
+    user: "3000:3000"
+    init: true
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat > /tmp/config.yaml <<'CONF'
+        server:
+          sources:
+            - path: /srv
+              name: workspace
+              config:
+                defaultEnabled: true
+                defaultPermissions:
+                  view: true
+                  download: true
+                  modify: true
+                  create: true
+                  delete: true
+                rules:
+                  - folderName: ".agent"
+          cacheDir: /home/filebrowser/data/cache
+          database:
+            path: /home/filebrowser/data/database.sqlite
+          disableUpdateCheck: true
+        http:
+          port: 8080
+          baseURL: /files/
+          trustProxyHeaders: true
+        auth:
+          methods:
+            noauth: true
+        CONF
+        exec ./filebrowser -c /tmp/config.yaml
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8080/files/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    volumes:
+      # 跟 agent、admin 的 /workspace 同一個目錄
+      - ./data/workspace:/srv
+      # 資料庫、索引與縮圖快取
+      - ./data/filebrowser:/home/filebrowser/data
+    expose:
+      - "8080"
+    networks:
+      - internal
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    restart: unless-stopped
+
   egress:
     image: ${EGRESS_IMAGE:-cdy_agent_egress:latest}
     networks:
@@ -106,6 +168,20 @@ services:
       - ALL
     depends_on:
       - admin
+    restart: unless-stopped
+
+  peek-files:
+    image: alpine/socat:latest
+    command: tcp-listen:8080,fork,reuseaddr tcp-connect:filebrowser:8080
+    ports:
+      - "127.0.0.1:7683:8080"
+    networks:
+      - internal
+      - outbound
+    cap_drop:
+      - ALL
+    depends_on:
+      - filebrowser
     restart: unless-stopped
 
   cloudflared:

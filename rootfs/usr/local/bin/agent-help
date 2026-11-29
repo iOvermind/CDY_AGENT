@@ -407,6 +407,7 @@ def render():
 
     o.append(h1("目錄"))
     dirs = [("/workspace/<工號>", "自己的工作目錄（NAS 上，大家看得到彼此的）"), ("~ (/home/dev)", "共用家目錄：Agent 登入、設定、快取"),
+            ("同網域的 /files", "網頁版檔案管理：用瀏覽器上傳、下載、整理 /workspace 的檔案（.agent 不顯示）"),
             ("/workspace/developer", "預裝獨立技能的原始碼（drawio-skill 等），容器啟動時自動 git pull；別在裡面改東西，會擋住更新")]
     if ROLE == "admin":
         dirs.insert(0, ("/repos", "admin 專用：所有 repo 的上層目錄（mr、tokei 管理）"))

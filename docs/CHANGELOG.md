@@ -11,6 +11,7 @@
 - 預裝 drawio-skill：用說的就能畫可編輯的 draw.io 圖（架構、UML、ERD、BPMN、網路、泳道等），也能從程式碼、Terraform、K8s、SQL、OpenAPI 產生，並匯出 PNG/SVG/PDF。在 claude 裡打 `/drawio-skill` 使用。原始碼放在 `/workspace/developer/drawio-skill`，每次容器啟動自動更新到最新版。
 - 預裝 draw.io 桌面版 32.7.4（`drawio` 指令，已包成無頭執行）與 Graphviz（`dot`），給 drawio-skill 匯出與自動排版用。
 - 預裝 markitdown：`markitdown` 指令把 PDF、Word、Excel、PowerPoint、HTML、圖片等轉成 Markdown；同時註冊 markitdown MCP，Claude 可以直接讀網址或檔案的內容。
+- 網頁版檔案管理：同網域的 `/files`（FileBrowser Quantum），用瀏覽器上傳、下載、整理 `/workspace` 裡的檔案，登入沿用 Cloudflare Access；各工號的 `.agent`（git 身分與 SSH 金鑰）不顯示在清單與搜尋裡（知道路徑仍下載得到）。部署要多建 `/path/to/filebrowser` 資料目錄，並在 Tunnel 加一條 `files*` 的 public hostname。
 - 說明頁加上「獨立技能」區塊（`~/.claude/skills` 裡的技能）、markitdown MCP 與新工具的說明，目錄區塊列出 `/workspace/developer`。
 
 ---

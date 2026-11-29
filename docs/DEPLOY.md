@@ -6,12 +6,13 @@
 
 ## 1. 架構
 
-同一個網域兩個入口、兩個容器（同一個 image，用 `AGENT_ROLE` 區分），再加 egress proxy 與 cloudflared：
+同一個網域三個入口：兩個終端機容器（同一個 image，用 `AGENT_ROLE` 區分）與網頁版檔案管理（FileBrowser Quantum），再加 egress proxy 與 cloudflared：
 
 | 入口 | 容器 | 收誰 | 掛載 |
 | :--- | :--- | :--- | :--- |
 | `https://<網域>/` | `agent`（`AGENT_ROLE=user`） | `AGENT_USERS` | `/workspace`（同仁的程式碼） |
 | `https://<網域>/admin` | `admin`（`AGENT_ROLE=admin`、`TTYD_BASE_PATH=/admin`） | `AGENT_ADMINS` + 密碼 | `/repos`（放所有 repo 的上層目錄）、`/workspace` |
+| `https://<網域>/files` | `filebrowser`（`gtstef/filebrowser:2-stable`） | 跟 `/` 同一個 Access，filebrowser 本身不驗證 | `/workspace`（掛到 `/srv`，可讀寫；各工號的 `.agent` 不顯示） |
 | — | `egress`（squid） | agent、admin 的對外連線 | 無（設定烤在 image 裡） |
 | — | `cloudflared` | Cloudflare Tunnel | 無 |
 
@@ -24,18 +25,19 @@
 第一次部署前建好，交給 `3000:3000`（容器裡 `dev` 的 UID/GID）。tmux 目錄要 700，否則 tmux 拒絕使用；`.ssh` 類的目錄先建好，免得 Docker 建成 root 擁有的掛載點：
 
 ```sh
-sudo mkdir -p /path/to/home /path/to/workspace
-sudo chown -R 3000:3000 /path/to/home /path/to/workspace
+sudo mkdir -p /path/to/home /path/to/workspace /path/to/filebrowser
+sudo chown -R 3000:3000 /path/to/home /path/to/workspace /path/to/filebrowser
 sudo install -d -o 3000 -g 3000 -m 700 /path/to/tmux /path/to/admin-ssh /path/to/home/.ssh
 ```
 
 | host 路徑 | 掛到 | 誰用 | 內容 |
 | :--- | :--- | :--- | :--- |
-| `/path/to/workspace` | `/workspace` | agent、admin | 同仁的程式碼：`/workspace/<工號>`（啟動時自動建立）；`/workspace/developer` 放預裝獨立技能的原始碼（agent 容器啟動時自動抓取與更新） |
+| `/path/to/workspace` | `/workspace`（filebrowser 掛到 `/srv`） | agent、admin、filebrowser | 同仁的程式碼：`/workspace/<工號>`（啟動時自動建立）；`/workspace/developer` 放預裝獨立技能的原始碼（agent 容器啟動時自動抓取與更新） |
 | `/path/to/home` | `/home/dev` | agent、admin | Agent 登入憑證、plugin、個人設定、uv/cargo/go 的快取 |
 | `/path/to/tmux` | `/tmp/tmux-3000` | agent、admin | tmux socket |
 | `/path/to/repos` | `/repos` | admin | 放所有 repo 的上層目錄 |
 | `/path/to/admin-ssh` | `/home/dev/.ssh` | admin | admin 專用的 SSH 金鑰（蓋在共用家目錄上面） |
+| `/path/to/filebrowser` | `/home/filebrowser/data` | filebrowser | filebrowser 的資料庫（`database.sqlite`）、檔案索引與縮圖快取 |
 
 ## 3. 變數
 
@@ -61,14 +63,21 @@ openssl passwd -6 | base64 -w0; echo
 
 ## 5. Cloudflare
 
-Tunnel 的 public hostname 設兩條，**`/admin` 那條排前面**：
+Tunnel 的 public hostname 設三條，**`/admin`、`/files` 排在 path 空白那條前面**：
 
 | hostname | path | service |
 | :--- | :--- | :--- |
 | `<網域>` | `admin*` | `http://admin:7681` |
+| `<網域>` | `files*` | `http://filebrowser:8080` |
 | `<網域>` | （空） | `http://agent:7681` |
 
-Access 設兩個 Application：一個給 `/`（放同仁），一個同網域、path 填 `admin`（只放 admin）。真正擋人的是 Access，ttyd 本身沒有密碼。
+Access 設兩個 Application：一個給 `/`（放同仁），一個同網域、path 填 `admin`（只放 admin）。`/files` 不用另設，`/` 那個 Application 已經涵蓋整個網域。真正擋人的是 Access，ttyd 與 filebrowser 本身都沒有密碼。
+
+filebrowser 的設定檔寫在 `compose.hub.yaml` 的 `entrypoint` 裡，每次啟動重新寫出（不驗證、根目錄 `/workspace`、路徑 `/files/`、隱藏名為 `.agent` 的資料夾）；要改設定就改那段再重新部署。
+
+**`.agent` 只是不顯示，不是存取控管**：它不會出現在清單與搜尋裡，但知道完整路徑的人仍能直接下載。這跟終端機裡的現況一致（大家是同一個 Linux 帳號，本來就讀得到彼此的 `.agent`）。
+
+第一次啟動時 filebrowser 會為整個 `/workspace` 建索引（給搜尋與資料夾大小用），檔案多時會吃一段時間的 CPU 與磁碟 I/O。
 
 ## 6. admin 的 GitHub 金鑰
 

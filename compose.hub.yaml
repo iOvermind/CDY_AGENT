@@ -6,9 +6,10 @@
 # volumes 裡的 /path/to/... 換成實際的 host 路徑；目錄要先建好並交給 3000:3000
 # （tmux、admin-ssh、home/.ssh 要 700）。
 #
-# 同一個網域、兩個入口（Tunnel 的 public hostname 設兩條，/admin 那條排前面）：
-#   https://<網域>/admin*  → http://admin:7681   Access 只放 admin
-#   https://<網域>/        → http://agent:7681   Access 放同仁
+# 同一個網域、三個入口（Tunnel 的 public hostname 設三條，/admin、/files 排在 / 前面）：
+#   https://<網域>/admin*  → http://admin:7681        Access 只放 admin
+#   https://<網域>/files*  → http://filebrowser:8080  跟 / 同一個 Access
+#   https://<網域>/        → http://agent:7681        Access 放同仁
 #
 # 為什麼拆兩個容器：容器裡大家都是同一個 Linux 帳號 dev，同一個容器裡擋不住誰 cd 到哪。
 # /repos（放所有 repo 的上層目錄）只掛在 admin 容器，一般同仁的 agent 容器裡根本沒有這個目錄。
@@ -95,6 +96,68 @@ services:
     depends_on:
       egress:
         condition: service_started
+    restart: unless-stopped
+
+  # 網頁版檔案管理（FileBrowser Quantum）：https://<網域>/files，根目錄就是 /workspace（可讀寫）。
+  # 登入交給 Cloudflare Access（整個網域都在 Access 後面），filebrowser 本身不驗證（noauth）。
+  # 設定檔每次啟動由下面的 entrypoint 寫出，所以 Dockhand 只要貼這份 compose。
+  # 各工號的 .agent（gitconfig、SSH 私鑰）只是不顯示在清單與搜尋裡，知道路徑仍下載得到：不是存取控管。
+  filebrowser:
+    image: gtstef/filebrowser:2-stable
+    pull_policy: always
+    user: "3000:3000"
+    init: true
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cat > /tmp/config.yaml <<'CONF'
+        server:
+          sources:
+            - path: /srv
+              name: workspace
+              config:
+                defaultEnabled: true
+                defaultPermissions:
+                  view: true
+                  download: true
+                  modify: true
+                  create: true
+                  delete: true
+                rules:
+                  - folderName: ".agent"
+          cacheDir: /home/filebrowser/data/cache
+          database:
+            path: /home/filebrowser/data/database.sqlite
+          disableUpdateCheck: true
+        http:
+          port: 8080
+          baseURL: /files/
+          trustProxyHeaders: true
+        auth:
+          methods:
+            noauth: true
+        CONF
+        exec ./filebrowser -c /tmp/config.yaml
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8080/files/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    volumes:
+      # 跟 agent、admin 的 /workspace 同一個目錄
+      - /path/to/workspace:/srv
+      # 資料庫、索引與縮圖快取
+      - /path/to/filebrowser:/home/filebrowser/data
+    expose:
+      - "8080"
+    networks:
+      - internal
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
     restart: unless-stopped
 
   egress:

@@ -117,6 +117,7 @@ CDY_AGENT/
 | 說明頁 | 列出快捷鍵、已安裝的 plugin 與技能、工具、網路限制 | `agent-help` | 讀 `~/.claude/plugins`、`~/.claude/skills` 與 `/opt/agent/skills-zh.json` | 無 |
 | git 身分 | 每個工號自己的 gitconfig 與 SSH 金鑰 | `agent-git-setup`（設定）、`agent-git-ssh`（`GIT_SSH_COMMAND`） | 依 `AGENT_USER` 挑 `/workspace/<工號>/.agent/ssh/id_ed25519`，沒有就退回一般 ssh | ssh、egress |
 | 補齊 plugin | 依 `plugins.txt` 補齊 marketplace、plugin，只補沒有的；依 `skills.txt` 抓取並 `git pull` 獨立技能到 `/workspace/developer`、連結到 `~/.claude/skills`；註冊 codegraph、markitdown MCP | `agent-seed` | 無 | claude CLI、git、egress |
+| 檔案管理 | 網頁版瀏覽、上傳、下載 `/workspace` | compose 的 `filebrowser` 服務（FileBrowser Quantum 官方 image `gtstef/filebrowser`，設定檔由 `entrypoint` 每次啟動寫出） | `http.baseURL: /files/`，cloudflared 以 `files*` 路徑轉進來 | 無 |
 | egress | 所有對外連線的唯一出口，擋私網段 | HTTP proxy `egress:3128` | `egress/squid.conf` | 無 |
 
 依賴方向：入口 → 登入 → 選單 → 說明頁；agent 容器的一切對外連線都經 egress，egress 不依賴 agent。
@@ -292,6 +293,18 @@ bash tests/run.sh
 ---
 
 ## 10. 已知陷阱
+
+#### 本機 docker compose up 卡住，容器停在 Created
+
+- **症狀**：`docker compose up -d` 不回應，`docker ps -a` 看到 agent、admin 停在 `Created`，`docker rm -f` 也刪不掉；之後連其他容器都起不來。
+- **原因**：repo 若放在 NAS 的 SMB 共享上，`./data` 也在 SMB 上；OrbStack 從 SMB 路徑 bind mount 會卡住整個 Docker 引擎。
+- **處置**：本機驗證時把 repo（或至少 `./data`）放在本機磁碟，或改用 Docker volume。已經卡住就 `orb stop` 再 `orb start`（`orb restart docker` 也會卡），重啟後再 `docker rm -f` 清掉卡住的容器。
+
+#### 不要換回原版 File Browser
+
+- **症狀**：想把 `/files` 換成 `filebrowser/filebrowser`。
+- **原因**：原版在 2026-09-01 封存，不再修安全漏洞，已知未修的包含規則可被繞過、上傳失敗會遞迴刪除目錄等。
+- **處置**：繼續用 FileBrowser Quantum（`gtstef/filebrowser`）。它的設定格式不同（YAML 設定檔，不是 CLI 寫資料庫）。
 
 #### macOS 上產生 admin 密碼雜湊失敗
 
