@@ -102,7 +102,7 @@ ssh -T git@github.com                        # 第一次問指紋輸入 yes
 
 ## 8. 更新與回滾
 
-- image 由 GitHub Actions 建好推上 Docker Hub：push 到 `main` 推 `latest` 與 `sha-xxxxxxx`；推 `v1.2.3` 這種 tag 另推 `1.2.3`；每週一也會自動重建一次讓 CLI 跟上新版。
+- image 在本機用 `./push-hub.sh` 建好推上 Docker Hub：推 `latest` 與 `sha-xxxxxxx`，HEAD 有 `v1.2.3` 這種 tag 時另推 `1.2.3`。GitHub Actions 已停用，沒有自動建置，也沒有每週重建；要讓 Agent CLI 跟上新版就手動再推一次。
 - `compose.hub.yaml` 設了 `pull_policy: always`，在 Dockhand 重新部署就會拉到新的 `latest`。
 - 回滾：把 image 的 tag 改成 `sha-xxxxxxx` 或版本號（例 `1.0.0`）再部署。
 - 查線上跑的是哪一版：`docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' <agent 容器>`。

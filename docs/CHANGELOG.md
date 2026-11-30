@@ -14,6 +14,7 @@
 
 ### Changed (變更)
 - Gemini CLI 換成 Google Antigravity CLI：指令從 `gemini` 改成 `agy`，第一次要由一個人執行 `agy` 登入。`agy` 執行時會在背景自動更新。
+- image 改成手動推（`./push-hub.sh`），GitHub Actions 停用：push 到 `main` 不再自動建 image，也不再每週一自動重建。
 
 ---
 

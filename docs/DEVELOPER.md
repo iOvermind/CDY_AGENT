@@ -155,7 +155,7 @@ CDY_AGENT/
 
 #### Agent CLI 不鎖版本，每週重建
 
-- **決定**：`Dockerfile` 安裝三個 Agent CLI 時不指定版本，CI 每週一重建。
+- **決定**：`Dockerfile` 安裝三個 Agent CLI 時不指定版本，每次建 image 拿最新（`agy` 執行時另會自我更新）。原本靠 CI 每週一重建，CI 停用後改成手動 `./push-hub.sh`。
 - **理由**：Agent CLI 更新很快，跟上新版的價值大於可重現性。
 - **代價**：同一個版本號的 image 在不同週建出來，裡面的 CLI 版本可能不同；回滾用 `sha-xxxxxxx`。
 
@@ -190,7 +190,7 @@ bash tests/run.sh
 
 要加功能測試時，接縫建議是「起一組 compose，從 `peek` 的埠送輸入」或直接對 `agent-login`／`agent-selector` 餵 stdin；新增前先改這張表。修 bug 先寫一個重現它的失敗測試（見 `rules/DEVELOPER_RULES.md` §4.11）。
 
-**會被略過的測試**：找不到 `docker compose` 時，compose 檢查印「⏭️ 略過」而不是「❌」，整體仍算通過。CI 的 ubuntu runner 有 docker，不會略過。
+**會被略過的測試**：找不到 `docker compose` 時，compose 檢查印「⏭️ 略過」而不是「❌」，整體仍算通過。（CI 已停用；本機有 docker 就不會略過。）
 
 ---
 
@@ -200,10 +200,10 @@ bash tests/run.sh
 
 ```bash
 ./build.sh        # 本機架構，給 compose.yaml 用
-./push-hub.sh     # 手動備案：linux/amd64，推 Docker Hub
+./push-hub.sh     # linux/amd64，推 Docker Hub（latest、sha-xxxxxxx；HEAD 有 vX.Y.Z tag 時另推 X.Y.Z）
 ```
 
-平常不用手動推：push 到 `main` 或推 `v*` tag 時，GitHub Actions（`.github/workflows/docker.yml`）先跑 `bash tests/run.sh`，再建 linux/amd64 推上 Docker Hub。需要的 Secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`。只改 `*.md`、`LICENSE`、`docs/` 不會觸發 main 的建置；tag 一律觸發。
+**GitHub Actions 已停用**（省額度）：`.github/workflows/docker.yml` 還在，但在 GitHub 上設成 disabled，push、tag、每週排程都不會觸發。推 image 一律在本機跑 `./push-hub.sh`（先 `docker login -u overmindyuan`、工作區要乾淨；macOS 上腳本會先跑 `security unlock-keychain` 要你輸入登入密碼，Docker Hub 的登入存在鑰匙圈裡，鎖著就推不上去；Apple Silicon 上建 amd64 靠模擬，比較慢）。要恢復：`gh workflow enable Docker`（需要的 Secrets：`DOCKERHUB_USERNAME`、`DOCKERHUB_TOKEN`）。
 
 **產物**
 
@@ -223,8 +223,8 @@ bash tests/run.sh
 | `VERSION` | 全文 | 手動或進版腳本（單一來源） |
 | `docs/CHANGELOG.md` | 版本標題 | 進版腳本 |
 | git tag | `v<版本號>` | 進版腳本 |
-| `Dockerfile`、`egress/Dockerfile` | `ARG VERSION` → `LABEL org.opencontainers.image.version` | 自動（CI 與 `build.sh`、`push-hub.sh` 從 `VERSION` 傳入；預設 `dev`） |
-| Docker Hub 的 image tag | `:<版本號>` | 自動（CI 在推 `v*` tag 時加） |
+| `Dockerfile`、`egress/Dockerfile` | `ARG VERSION` → `LABEL org.opencontainers.image.version` | 自動（`build.sh`、`push-hub.sh` 從 `VERSION` 傳入；預設 `dev`） |
+| Docker Hub 的 image tag | `:<版本號>` | 自動（進版後跑 `./push-hub.sh`，HEAD 有 `v*` tag 時加） |
 
 標為「自動」的位置不得手動修改。發佈前依 `rules/VERSION_RULES.md` §7 逐項核對。
 
@@ -235,13 +235,13 @@ bash tests/run.sh
 ./scripts/release.sh              # 真的進版
 ```
 
-它依 `docs/CHANGELOG.md` 的 `[Unreleased]` 裡出現的類別決定跳哪一位（`Removed` 或 **[破壞性變更]** → MAJOR；`Added`、`Changed`、`Deprecated` → MINOR；只有 `Fixed`、`Security` → PATCH），不能另外指定。流程：要在 `main`、工作區乾淨、`[Unreleased]` 有內容 → 跑 `./tests/run.sh` → 改 `VERSION`、把 `[Unreleased]` 轉成 `## [x.y.z] - 日期` → commit `release: vX.Y.Z`、打 annotated tag → `git push origin main vX.Y.Z`。推上去後 CI 建 image 並推 `:X.Y.Z`。`[Unreleased]` 是空的就不進版，只部署。
+它依 `docs/CHANGELOG.md` 的 `[Unreleased]` 裡出現的類別決定跳哪一位（`Removed` 或 **[破壞性變更]** → MAJOR；`Added`、`Changed`、`Deprecated` → MINOR；只有 `Fixed`、`Security` → PATCH），不能另外指定。流程：要在 `main`、工作區乾淨、`[Unreleased]` 有內容 → 跑 `./tests/run.sh` → 改 `VERSION`、把 `[Unreleased]` 轉成 `## [x.y.z] - 日期` → commit `release: vX.Y.Z`、打 annotated tag → `git push origin main vX.Y.Z`。推上去後在本機跑 `./push-hub.sh` 建 image 並推 `:X.Y.Z`。`[Unreleased]` 是空的就不進版，只部署。
 
 ---
 
 ## 8. 分支、commit 與 PR 慣例
 
-- **主分支**：`main`，push 就會觸發 CI 建 image 並更新 `latest`。
+- **主分支**：`main`。push 不會建 image（CI 已停用），要更新 `latest` 就跑 `./push-hub.sh`。
 - **開分支**：小改直接在 `main`；較大的改動從 `main` 開功能分支，合併後刪除。
 - **commit 訊息**：繁體中文，一句話講使用者看得到的變化（例：「選單加入說明頁（? 鍵 / agent-help）」）；進版由腳本寫 `release: vX.Y.Z`。
 
