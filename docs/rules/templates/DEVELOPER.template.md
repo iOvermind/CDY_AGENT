@@ -165,7 +165,8 @@
 | `<專案代號小寫>_v1.0.0_sha256sums.txt` | 校驗碼清單 |
 
 <!-- 此清單即本專案對外承諾的產物形式，每次發佈必須全數提供（見 rules/RELEASE_RULES.md §3.1）。
-     檔名與形式標記照 RELEASE_RULES §2；部署型專案改列 image、deploy 等，並寫明 Docker image 名稱 <專案代號小寫>:<版本號>。 -->
+     檔名與形式標記照 RELEASE_RULES §2；部署型專案改列 image、deploy 等，並寫明 Docker image 名稱 <專案代號小寫>:<版本號>，
+     以及推到 registry 的名稱：公開 <帳號>/<專案代號小寫>:<版本號>，私有 <帳號>/private:<專案代號小寫>.<版本號>（RELEASE_RULES §2.4）。 -->
 
 ### 版本號
 

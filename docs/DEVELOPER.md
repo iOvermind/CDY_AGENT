@@ -44,7 +44,7 @@
    ```bash
    ./build.sh
    ```
-   完成後應看到 `[build] 完成。`，`docker images` 有 `cdy_agent:latest` 與 `cdy_agent_egress:latest`，並建好 `./data/`（已在 `.gitignore`）。
+   完成後應看到 `[build] 完成。`，`docker images` 有 `cdy_agent:latest`、`cdy_agent_egress:latest`，以及同一份帶版本號的 `cdy_agent:<版本號>`、`cdy_agent_egress:<版本號>`，並建好 `./data/`（已在 `.gitignore`）。
 
 ---
 
@@ -209,10 +209,11 @@ bash tests/run.sh
 
 | 產物 | 用途 |
 | :--- | :--- |
+| `cdy_agent:<版本號>`、`cdy_agent_egress:<版本號>` | 本機 image（`./build.sh`，另有 `latest`），給 `compose.yaml` 用，不推 registry |
 | `overmindyuan/cdy_agent:<版本號>` | agent image（同仁與 admin 共用）；另有 `latest`、`sha-xxxxxxx` |
 | `overmindyuan/cdy_agent_egress:<版本號>` | egress proxy image；另有 `latest`、`sha-xxxxxxx` |
 
-沒有 GitHub Release 頁面與下載附件（部署型，見 `rules/RELEASE_RULES.md` §3.4）。
+兩個 image 都公開（裡面沒有設定與機密），依 `rules/RELEASE_RULES.md` §2.4 推到 `overmindyuan/<名稱>`；egress 是第二個 image，名稱加 `_egress`。沒有 GitHub Release 頁面與下載附件（部署型，見 §3.4）；之後若要提供 `deploy` 或 `image` 形式的下載，Release 照 §2.1、§4.4 命名（例如標題 `CDY_AGENT v1.4.0 Release`、附件 `cdy_agent_v1.4.0_deploy.zip`、`cdy_agent_v1.4.0_sha256sums.txt`）。
 
 ### 版本號
 

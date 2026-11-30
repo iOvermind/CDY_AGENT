@@ -83,7 +83,7 @@ myapp_v1.0.0.exe
 <專案代號小寫>:<版本號>
 ```
 
-tag **不帶** `v`（Docker 的慣例），例如 `myapp:1.0.0`。**可**另外加上 `latest`，但**必須**同時存在帶版本號的 tag。
+tag **不帶** `v`（Docker 的慣例），例如 `myapp:1.0.0`。**可**另外加上 `latest`，但**必須**同時存在帶版本號的 tag。推到 registry 時的名稱見 §2.4。
 
 ### 2.2 形式標記
 
@@ -109,6 +109,40 @@ tag **不帶** `v`（Docker 的慣例），例如 `myapp:1.0.0`。**可**另外�
 - git tag **必須**為 `v<版本號>`（`v1.0.0`），**不帶**專案代號與形式標記。
 - tag **必須**建立在實際打包或部署所用的那個 commit 上。
 - 發佈型與部署型都**必須**打 tag。
+
+### 2.4 推到 registry 的 image 名稱
+
+本機的 image 名稱照 §2.1。推到 registry（例如 Docker Hub）時，依 image 是否公開分兩種：
+
+| 可見性 | 名稱 | 範例（虛構專案 `MYAPP`） |
+| :--- | :--- | :--- |
+| 公開 | `<帳號>/<專案代號小寫>:<tag>` | `<帳號>/myapp:1.0.0`、`<帳號>/myapp:latest` |
+| 私有 | `<帳號>/private:<專案代號小寫>.<tag>` | `<帳號>/private:myapp.1.0.0`、`<帳號>/private:myapp.latest` |
+
+- `<tag>` 照 §2.1：版本號不帶 `v`；**可**另加 `latest`、`sha-<commit 短碼>`，但**必須**同時有帶版本號的那一個。私有 image 的每一個 tag 都**必須**帶專案代號前綴（`myapp.latest`、`myapp.sha-1a2b3c4`）。
+- 私有 image **一律**推進同一個私有 repository `<帳號>/private`，以 tag 前綴的專案代號區分；**禁止**為單一專案另開私有 repository。
+- 公開與否看 **image 的內容**，不看程式碼儲存庫的可見性：image 裡沒有設定與機密、給任何人拉都無妨的才公開。儲存庫是私有的，image 仍**可**公開。
+- 一個專案出多個 image 時（例如主程式與附屬的代理），第二個起在代號後加 `_<用途>`：公開為 `<帳號>/myapp_proxy:1.0.0`，私有為 `<帳號>/private:myapp_proxy.1.0.0`。
+- 部署私有 image 的主機**必須**先登入 registry；帳密放在部署工具的 registry 設定裡，**禁止**寫進 compose 檔或版控。
+- 可見性改變時（公開改私有或反之），新版起照新名稱推，舊名稱下已推的版本不追改；**必須**在 `CHANGELOG.md` 寫明拉取位置換了。
+- 推到哪個名稱**必須**寫在 `DEVELOPER.md` §7 的產物表。
+
+### 2.5 一個儲存庫發佈多個產品
+
+一個儲存庫裡有兩個以上**各自進版、各自發佈**的產品時（例如同一套工具分別支援兩款遊戲），每個產品取一個**產品代號**，以下各處都帶上它；只有一個產品的儲存庫**不**適用本節。
+
+- 產品代號**只能**用小寫 `a-z0-9`，**禁止**底線與連字號，**必須**列在 `DEVELOPER.md` §7 的產物表。
+- 每個產品有自己的版本號，各自依 `VERSION_RULES.md` 遞增；變更紀錄各寫一份，放在 `docs/<產品代號>/CHANGELOG.md`，格式照 `CHANGELOG_RULES.md`。
+
+| 項目 | 格式 | 範例（虛構專案 `MYAPP`，產品 `alpha`） |
+| :--- | :--- | :--- |
+| 產物檔名 | `<專案代號小寫>_<產品代號>_v<版本號>_<形式>.<副檔名>` | `myapp_alpha_v1.0.0_portable.exe` |
+| 校驗碼清單 | `<專案代號小寫>_<產品代號>_v<版本號>_sha256sums.txt` | `myapp_alpha_v1.0.0_sha256sums.txt` |
+| git tag | `<產品代號>-v<版本號>` | `alpha-v1.0.0`、`alpha-v1.0.1-rc.1` |
+| Release 標題 | `<專案代號> <產品代號> v<版本號> Release`（或 `Pre-release`） | `MYAPP alpha v1.0.0 Release` |
+
+- 一個 Release 只放一個產品的一個版本；內文第一行是顯示名，接著是該產品 `CHANGELOG.md` 的該版本區塊。
+- 本節取代 §2.1、§2.3、§4.3、§4.4 中對應的格式，其餘規定照舊。
 
 ---
 
@@ -150,7 +184,7 @@ tag **不帶** `v`（Docker 的慣例），例如 `myapp:1.0.0`。**可**另外�
 | :-: | :--- | :--- |
 | 1 | 確認 `[Unreleased]` 有內容；空的就只部署、不進版 | — |
 | 2 | 更新版本號、轉換 `CHANGELOG.md`（依 `VERSION_RULES.md`，**可**由進版腳本完成） | 版本區塊 |
-| 3 | 建置 image，同時標上 `<專案代號小寫>:<版本號>` | image |
+| 3 | 建置 image，同時標上 `<專案代號小寫>:<版本號>`；要推 registry 的依 §2.4 命名 | image |
 | 4 | 建立並推送 tag | `v<版本號>` |
 | 5 | 部署到主機，確認線上版本號與 tag 相同 | 線上服務 |
 
@@ -264,6 +298,24 @@ Get-ChildItem .\release\myapp_v1.0.0_* -Exclude *sha256sums* |
 docker build -t myapp:1.0.0 -t myapp:latest .
 ```
 
+推到 registry（§2.4），公開 image：
+
+```bash
+docker tag myapp:1.0.0 <帳號>/myapp:1.0.0
+docker tag myapp:1.0.0 <帳號>/myapp:latest
+docker push <帳號>/myapp:1.0.0
+docker push <帳號>/myapp:latest
+```
+
+私有 image：
+
+```bash
+docker tag myapp:1.0.0 <帳號>/private:myapp.1.0.0
+docker tag myapp:1.0.0 <帳號>/private:myapp.latest
+docker push <帳號>/private:myapp.1.0.0
+docker push <帳號>/private:myapp.latest
+```
+
 ---
 
 ## 6. 禁止事項
@@ -278,6 +330,7 @@ docker build -t myapp:1.0.0 -t myapp:latest .
 - **禁止**把受信任的憑證（§4.2）、金鑰、密碼放進產物或版本控制，或寫死在建置腳本裡。
 - **禁止**在 Release 內文貼上其他版本的變更內容。
 - **禁止**直接刪除被替換掉的舊實作而不留分支。
+- **禁止**私有 image 推到 `<帳號>/private` 以外的 repository，或推出不帶專案代號前綴的 tag；**禁止**把私有 image 推進公開的 repository。
 
 ---
 
@@ -288,6 +341,7 @@ docker build -t myapp:1.0.0 -t myapp:latest .
 - [ ] §4.1 發佈門檻六項全部成立
 - [ ] 產物形式與 `DEVELOPER.md` §7 所列完全相符，一種都沒少；能出 portable 的有 portable
 - [ ] 每個產物檔名符合 `<專案代號小寫>_v<版本號>_<形式>`，全小寫、只用 `a-z0-9._-`
+- [ ] 一個儲存庫發佈多個產品時，檔名、tag、標題、變更紀錄都已帶產品代號（§2.5）
 - [ ] tag 為 `v<版本號>`，建立在實際打包的 commit 上
 - [ ] 需要簽章的產物已簽章；自簽或未簽時 README 已說明安全警告
 - [ ] 受信任的憑證與密碼不在版控與腳本裡；進了版控的是未被信任的自簽憑證，且已在 `DEVELOPER.md` §9 註明
@@ -302,5 +356,6 @@ docker build -t myapp:1.0.0 -t myapp:latest .
 
 - [ ] `[Unreleased]` 已轉成版本區塊，版本號依 `VERSION_RULES.md` 遞增
 - [ ] image 標了 `<專案代號小寫>:<版本號>`
+- [ ] 推到 registry 的名稱符合 §2.4：公開為 `<帳號>/<專案代號小寫>:<版本號>`，私有為 `<帳號>/private:<專案代號小寫>.<版本號>`
 - [ ] tag `v<版本號>` 建在部署的 commit 上並已推送
 - [ ] 線上服務顯示的版本號與 tag 相同

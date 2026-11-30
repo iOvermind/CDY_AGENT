@@ -41,7 +41,7 @@ MAJOR.MINOR.PATCH
 ```
 
 - 在 git tag、產物檔名、Release 標題中**必須**帶 `v` 前綴（`v1.0.0`）。
-- 在設定檔欄位、`CHANGELOG.md` 版本標題、Docker image 的 tag 中**必須不**帶 `v`（`1.0.0`、`myapp:1.0.0`）——Docker 的慣例如此。
+- 在設定檔欄位、`CHANGELOG.md` 版本標題、Docker image 的 tag 中**必須不**帶 `v`（`1.0.0`、`myapp:1.0.0`、私有 image 的 `myapp.1.0.0`）——Docker 的慣例如此。
 - 打包日期、交付批次這類資訊**可**寫進產物內的說明檔或 Release 內文，**禁止**拿來當版本號。
 
 ### 2.2 單一來源
