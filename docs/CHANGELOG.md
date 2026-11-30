@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### Added (新增)
+- 終端機裡可以直接用 `docker`、`docker compose`、`docker buildx`：build image、起測試用的資料庫或 Redis，也能讓 AI 自己 build、跑、看 log 驗證。自己開的埠用 `http://docker:<埠>` 連；`-v` 只能掛 `/workspace` 底下的路徑。所有工號共用同一個 Docker。
+- 部署多一個 `docker` 容器（`docker:dind-rootless`，以 3000 執行、不是 privileged，但要 `seccomp`／`apparmor`／`systempaths` 三個 `unconfined` 與 `/dev/net/tun`），以及 `docker-data`、`docker-certs` 兩個 volume；agent、admin 唯讀掛 `docker-certs`。照新版 `compose.hub.yaml` 重新部署即可，不用另外建目錄。
+- 說明頁加上 Docker 區塊。
+
+### Changed (變更)
+- Gemini CLI 換成 Google Antigravity CLI：指令從 `gemini` 改成 `agy`，第一次要由一個人執行 `agy` 登入。`agy` 執行時會在背景自動更新。
+
 ---
 
 ## [1.3.0] - 2026-11-29

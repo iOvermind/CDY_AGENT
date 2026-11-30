@@ -17,6 +17,8 @@
 #
 # 網路：agent、admin 只接 internal（沒有對外路由，也連不到 LAN／NAS），對外一律經 egress proxy；
 # egress 用黑名單擋掉私網段。不需要動 TrueNAS 主機的防火牆。
+#
+# Docker：docker 容器（rootless dind）提供 dockerd，同仁在終端機直接用 docker 指令，不碰主機的 Docker。
 
 services:
   agent:
@@ -39,6 +41,8 @@ services:
       - /path/to/home:/home/dev
       # tmux socket（與 admin 共用）
       - /path/to/tmux:/tmp/tmux-3000
+      # docker 容器產生的 TLS 憑證（docker 指令用 client 憑證連 dockerd）
+      - docker-certs:/certs:ro
     expose:
       - "7681"
     networks:
@@ -52,6 +56,8 @@ services:
     pids_limit: 2048
     depends_on:
       egress:
+        condition: service_started
+      docker:
         condition: service_started
     restart: unless-stopped
 
@@ -82,6 +88,7 @@ services:
       - /path/to/tmux:/tmp/tmux-3000
       # admin 專用的 ~/.ssh，蓋在共用家目錄上面。GitHub 的 SSH key 放這裡，同仁拿不到。
       - /path/to/admin-ssh:/home/dev/.ssh
+      - docker-certs:/certs:ro
     expose:
       - "7681"
     networks:
@@ -95,6 +102,8 @@ services:
     pids_limit: 1024
     depends_on:
       egress:
+        condition: service_started
+      docker:
         condition: service_started
     restart: unless-stopped
 
@@ -160,6 +169,59 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
+  # Docker：同仁在終端機打的 docker／docker compose／docker buildx 都連到這裡的 dockerd。
+  # rootless dind：dockerd 以 3000:3000 執行（跟 /workspace 的擁有者一致，容器裡的 root 寫出來的檔案
+  # 在 host 上也是 3000），不是 privileged。rootless 需要的例外只有：seccomp、apparmor、systempaths
+  # 不限制，以及 /dev/net/tun（容器網路）；它不碰主機的 Docker。
+  # 只接 internal：拉 image 經 egress，同仁跑的容器與 docker build 也經 egress（agent 容器啟動時在
+  # ~/.docker/config.json 設好 proxy），一樣連不到 LAN／NAS。
+  # 只掛 /workspace（docker run -v 只認得到 /workspace 底下的路徑），不掛 /repos、家目錄。
+  # 所有工號共用這一個 dockerd，看得到、也停得掉彼此的容器。
+  docker:
+    image: docker:dind-rootless
+    pull_policy: always
+    # 先以 root 把 image 裡的 rootless 使用者改成 3000:3000，再切回它跑原本的 entrypoint。
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed -i 's/^rootless:x:[0-9]*:[0-9]*:/rootless:x:3000:3000:/' /etc/passwd
+        sed -i 's/^rootless:x:[0-9]*:/rootless:x:3000:/' /etc/group
+        mkdir -p /home/rootless/.local/share/docker
+        chown 3000:3000 /home/rootless /home/rootless/.local /home/rootless/.local/share \
+          /home/rootless/.local/share/docker /certs
+        exec su rootless -s /bin/sh -c 'exec dockerd-entrypoint.sh'
+    environment:
+      # 自動產生 CA、server 與 client 憑證，dockerd 聽 2376（TLS）。
+      DOCKER_TLS_CERTDIR: /certs
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1,::1,egress,docker
+      TZ: Asia/Taipei
+    volumes:
+      - /path/to/workspace:/workspace
+      # image、容器、build 快取
+      - docker-data:/home/rootless/.local/share/docker
+      - docker-certs:/certs
+    expose:
+      - "2376"
+    networks:
+      - internal
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    devices:
+      - /dev/net/tun
+    cpus: "4"
+    mem_limit: 8g
+    pids_limit: 4096
+    depends_on:
+      egress:
+        condition: service_started
+    restart: unless-stopped
+
   egress:
     image: overmindyuan/cdy_agent_egress:latest
     pull_policy: always
@@ -192,8 +254,14 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+volumes:
+  # docker 容器的 image、容器與 build 快取。
+  docker-data: {}
+  # docker 容器產生的 TLS 憑證（CA、server、client），agent、admin 唯讀掛 client 那份。
+  docker-certs: {}
+
 networks:
-  # 沒有對外路由的內部網路：agent、admin、egress、cloudflared 在這裡互通。
+  # 沒有對外路由的內部網路：agent、admin、docker、egress、cloudflared 在這裡互通。
   internal:
     internal: true
   # 一般 bridge，只有 egress 與 cloudflared 接，負責真正出網。

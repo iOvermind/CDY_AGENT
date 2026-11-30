@@ -25,6 +25,7 @@ services:
       - ./data/workspace:/workspace
       - ./data/home:/home/dev
       - ./data/tmux:/tmp/tmux-3000
+      - docker-certs:/certs:ro
     expose:
       - "7681"
     networks:
@@ -38,6 +39,8 @@ services:
     pids_limit: 2048
     depends_on:
       egress:
+        condition: service_started
+      docker:
         condition: service_started
     restart: unless-stopped
 
@@ -60,6 +63,7 @@ services:
       - ./data/workspace:/workspace
       - ./data/home:/home/dev
       - ./data/tmux:/tmp/tmux-3000
+      - docker-certs:/certs:ro
     expose:
       - "7681"
     networks:
@@ -70,6 +74,8 @@ services:
       - no-new-privileges:true
     depends_on:
       egress:
+        condition: service_started
+      docker:
         condition: service_started
     restart: unless-stopped
 
@@ -132,6 +138,48 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 1g
+    restart: unless-stopped
+
+  # Docker（rootless dind）：同仁的 docker 指令連到這裡。設定與理由見 compose.hub.yaml。
+  docker:
+    image: docker:dind-rootless
+    user: root
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed -i 's/^rootless:x:[0-9]*:[0-9]*:/rootless:x:3000:3000:/' /etc/passwd
+        sed -i 's/^rootless:x:[0-9]*:/rootless:x:3000:/' /etc/group
+        mkdir -p /home/rootless/.local/share/docker
+        chown 3000:3000 /home/rootless /home/rootless/.local /home/rootless/.local/share \
+          /home/rootless/.local/share/docker /certs
+        exec su rootless -s /bin/sh -c 'exec dockerd-entrypoint.sh'
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1,::1,egress,docker
+      TZ: Asia/Taipei
+    volumes:
+      - ./data/workspace:/workspace
+      - docker-data:/home/rootless/.local/share/docker
+      - docker-certs:/certs
+    expose:
+      - "2376"
+    networks:
+      - internal
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+    devices:
+      - /dev/net/tun
+    cpus: "4"
+    mem_limit: 8g
+    pids_limit: 4096
+    depends_on:
+      egress:
+        condition: service_started
     restart: unless-stopped
 
   egress:
@@ -207,6 +255,10 @@ services:
       admin:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  docker-data: {}
+  docker-certs: {}
 
 networks:
   internal:

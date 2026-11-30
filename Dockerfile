@@ -38,7 +38,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     GHIDRA_INSTALL_DIR=/opt/ghidra \
     REA_GHIDRA_CHECKPOINT_DIR=/home/dev/.cache/rea/ghidra-checkpoints
 
-ENV PATH="/opt/jdk/bin:/opt/npm-global/bin:/opt/uv/bin:/opt/rust/cargo/bin:/usr/local/go/bin:/opt/go-tools/bin:/home/dev/go/bin:/home/dev/.local/bin:${PATH}"
+ENV PATH="/opt/jdk/bin:/opt/npm-global/bin:/opt/agy/bin:/opt/uv/bin:/opt/rust/cargo/bin:/usr/local/go/bin:/opt/go-tools/bin:/home/dev/go/bin:/home/dev/.local/bin:${PATH}"
 
 # 基礎工具、搜尋與編輯器、Rust/Go 編譯需要的工具鏈依賴，以及工號選單用的 python3（只給選單用，
 # 同仁的專案請用 uv 自己裝 Python 版本與 venv）。
@@ -108,6 +108,17 @@ RUN ARCH="$(dpkg --print-architecture)" \
     && rm -rf /var/lib/apt/lists/* /tmp/drawio.deb \
     && test -x /opt/drawio/drawio && dot -V
 
+# Docker 指令（CLI、compose、buildx），從 Docker 官方 apt 套件庫裝。只有指令，沒有 daemon：
+# dockerd 跑在同一個 stack 的 docker 容器（rootless dind），連線設定見下面的 DOCKER_HOST。
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+    && . /etc/os-release \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian ${VERSION_CODENAME} stable" \
+        > /etc/apt/sources.list.d/docker.list \
+    && apt-get update && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker --version && docker compose version && docker buildx version
+
 # markitdown（PDF、Office、HTML、圖片等轉 Markdown）與它的 MCP 伺服器，用 uv 裝在 /opt/uv：
 # markitdown-mcp 本身就依賴 markitdown[all]，裝在同一個環境並一起露出 markitdown 指令。
 # Python 也由 uv 裝在 /opt/uv/python（不放家目錄，見檔頭）。這些 UV_* 只在這一步設，
@@ -122,8 +133,8 @@ RUN userdel -r node \
     && (groupdel node 2>/dev/null || true) \
     && groupadd -g "${GID}" dev \
     && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash dev \
-    && mkdir -p /opt/npm-global /opt/rust /opt/go-tools /opt/agent /workspace \
-    && chown -R dev:dev /opt/npm-global /opt/rust /opt/go-tools /workspace
+    && mkdir -p /opt/npm-global /opt/rust /opt/go-tools /opt/agy/bin /opt/agent /workspace \
+    && chown -R dev:dev /opt/npm-global /opt/rust /opt/go-tools /opt/agy /workspace
 
 # tmux 開的是 login shell，Debian 的 /etc/profile 會把 PATH 重設成系統預設、蓋掉上面 ENV 的
 # PATH（claude、cargo、go 都會找不到）。在 profile.d 補回同一份 PATH。
@@ -167,10 +178,9 @@ RUN GOBIN=/opt/go-tools/bin GOPATH=/tmp/gopath GOCACHE=/tmp/gocache \
     && rm -rf /tmp/gopath /tmp/gocache \
     && gopls version
 
-# 三個 AI Agent CLI、codegraph，以及 Claude LSP plugin 需要的語言伺服器。
+# Claude Code、Codex CLI、codegraph，以及 Claude LSP plugin 需要的語言伺服器。
 RUN npm install -g \
         @anthropic-ai/claude-code \
-        @google/gemini-cli \
         @openai/codex \
         @colbymchenry/codegraph \
         pyright \
@@ -179,16 +189,29 @@ RUN npm install -g \
     && npm cache clean --force \
     && rm -rf /home/dev/.npm
 
+# Google Antigravity CLI（agy，取代原本的 Gemini CLI）：官方安裝腳本，下載原生執行檔並驗 SHA-512。
+# 裝在 /opt/agy/bin（不放家目錄，見檔頭）；目錄屬於 dev，agy 執行時在背景自我更新才寫得進去。
+# 腳本最後會跑 agy install 改 shell 設定檔，那些寫在 image 的家目錄，正式環境會被蓋掉，不影響（PATH 已在上面設好）。
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /opt/agy/bin \
+    && rm -rf /home/dev/.cache/antigravity \
+    && agy --version
+
 # 執行期對外一律走 egress proxy（見 egress/squid.conf）。放在最後：build 階段還沒有 egress 可用。
 # 容器本身只接 internal 網路、沒有對外路由，
 # 不理會這些變數的程式就是連不出去。大小寫都設：git/curl 只認小寫的 http_proxy。
 # NODE_USE_ENV_PROXY 讓 Node 內建的 fetch 也走 proxy（Node 24 起支援）。
+# docker 指令連同一個 stack 的 docker 容器（rootless dind），用它產生的 client 憑證走 TLS；
+# 憑證放在兩邊共用的 docker-certs volume。docker 要列在 NO_PROXY，不然 docker 指令與
+# curl http://docker:<埠> 會被送去 egress（egress 擋私網段）。
 ENV HTTP_PROXY=http://egress:3128 \
     HTTPS_PROXY=http://egress:3128 \
     http_proxy=http://egress:3128 \
     https_proxy=http://egress:3128 \
-    NO_PROXY=localhost,127.0.0.1,::1,agent,egress \
-    no_proxy=localhost,127.0.0.1,::1,agent,egress \
+    NO_PROXY=localhost,127.0.0.1,::1,agent,egress,docker \
+    no_proxy=localhost,127.0.0.1,::1,agent,egress,docker \
+    DOCKER_HOST=tcp://docker:2376 \
+    DOCKER_TLS_VERIFY=1 \
+    DOCKER_CERT_PATH=/certs/client \
     NODE_USE_ENV_PROXY=1 \
     AGENT_SSH_PROXY=egress:3128 \
     AGENT_ADMIN_HOME=/repos \

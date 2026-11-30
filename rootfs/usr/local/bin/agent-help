@@ -325,7 +325,7 @@ def render():
     o.append(h1("AI Agent"))
     o.append(rows([
         ("claude", "Claude Code（第一次要登入；大家共用同一個登入）"),
-        ("gemini", "Gemini CLI"),
+        ("agy", "Google Antigravity CLI"),
         ("codex", "OpenAI Codex CLI"),
         ("claude --resume", "接續之前的對話"),
     ]))
@@ -396,6 +396,17 @@ def render():
         ("markitdown", "把 PDF、Word、Excel、PowerPoint、HTML、圖片等轉成 Markdown：markitdown 檔案.pdf -o 檔案.md"),
         ("drawio", "draw.io 桌面版 CLI（已包成無頭執行）：drawio -x -f png -o 圖.png 圖.drawio；drawio-skill 匯出用"),
         ("dot", "Graphviz；drawio-skill 自動排版用"),
+    ]))
+
+    o.append(h1("Docker"))
+    o.append(rows([
+        ("docker build / run / ps", "直接用，連到同一組服務裡的 docker 容器（不是主機的 Docker）"),
+        ("docker compose", "起測試用的資料庫、Redis 等；compose 檔照平常寫"),
+        ("docker buildx", "多階段、多平台 build"),
+        ("連自己開的埠", "docker run -p 8080:80 … 之後用 http://docker:8080 連（不是 localhost）"),
+        ("-v 掛目錄", "只認得 /workspace 底下的路徑，例如 -v \"$PWD\":/app；容器裡寫出的檔案擁有者跟你一樣"),
+        ("對外連線", "容器與 build 自動經 egress，跟終端機一樣連不到內網"),
+        ("大家共用", "所有工號共用一個 Docker：docker ps 看得到別人的容器，別亂停、亂刪；名稱可加上工號"),
     ]))
 
     o.append(h1("CDY_AGENT 指令"))

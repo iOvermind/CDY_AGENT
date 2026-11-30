@@ -1,6 +1,6 @@
 # 《代理終端機》(CDY_AGENT)
 
-> 提供同仁使用 AI Agent 開發的環境。用瀏覽器輸入工號，就能在自己的工作階段裡使用 Claude Code、Gemini CLI、Codex CLI。
+> 提供同仁使用 AI Agent 開發的環境。用瀏覽器輸入工號，就能在自己的工作階段裡使用 Claude Code、Antigravity CLI、Codex CLI。
 
 ---
 
@@ -18,12 +18,13 @@
 
 **主要功能**
 
-- 用瀏覽器就能用 Claude Code、Gemini CLI、Codex CLI，三個 Agent 由一個人登入一次，所有人共用。
+- 用瀏覽器就能用 Claude Code、Antigravity CLI、Codex CLI，三個 Agent 由一個人登入一次，所有人共用。
 - 每個工號有自己的 tmux session 選單與 workspace，彼此不會搶同一個畫面。
 - 容器啟動時幫每個工號開好 `main` session，裡面的 claude 已啟用 Remote Control，不用先登入網頁就能從 claude.ai/code 或 Claude 手機 App 接手。
 - 每個工號可以設定自己的 git 身分與 SSH 金鑰，用自己的 GitHub 帳號 commit 與 push。
 - admin 入口（同網域的 `/admin`）看得到所有工號的 session，並能管理放所有 repo 的 `/repos`。
 - 網頁版檔案管理（同網域的 `/files`，FileBrowser Quantum）：用瀏覽器上傳、下載、整理 `/workspace` 裡的檔案；各工號的 `.agent`（git 身分與 SSH 金鑰）不顯示在清單裡。終端機網頁右上角的「📁 檔案」按鈕會在新分頁打開它。
+- 終端機裡直接用 `docker`、`docker compose`、`docker buildx`：build image、起測試用的資料庫，或讓 AI 自己 build、跑、看 log 驗證。dockerd 跑在同一組服務裡的 rootless 容器，不碰主機的 Docker。
 - 對外連線一律經過 egress proxy，連不到區域網路上的設備與主機本身。
 - 選單裡按 `?` 就有說明頁，列出快捷鍵、已安裝的 plugin 與技能（附中文說明）、語言工具與網路限制。
 
@@ -31,7 +32,7 @@
 
 | 類別 | 內容 |
 | :--- | :--- |
-| Agent CLI | Claude Code、Gemini CLI、Codex CLI（不鎖版本，每次建 image 拿最新） |
+| Agent CLI | Claude Code、Antigravity CLI（`agy`）、Codex CLI（不鎖版本，每次建 image 拿最新；`agy` 執行時也會在背景自動更新） |
 | 語言工具鏈 | Node 24、Rust stable（rust-analyzer、clippy、rustfmt）、Go、uv（Python 版本與 venv 由各人自己管） |
 | 逆向工程 | Ghidra 12.2 與 JDK 25（給 rea plugin 反編譯原生程式）；分析結果與標註存在 `~/.cache/rea/ghidra-checkpoints`，重開同一個檔直接接續 |
 | LSP | rust-analyzer、gopls、pyright、typescript-language-server |
@@ -39,6 +40,7 @@
 | 獨立技能 | 見 [`skills.txt`](skills.txt)：drawio-skill（畫可編輯的 draw.io 圖；原始碼在 `/workspace/developer`，每次容器啟動自動更新） |
 | MCP | codegraph（含 `UserPromptSubmit` hook；在專案裡跑 `codegraph init` 後才有作用）；rea（隨 rea plugin 一起裝，原生反編譯用預裝的 Ghidra）；markitdown（把網址或 PDF、Office、HTML、圖片等檔案轉成 Markdown） |
 | 文件與圖表 | `markitdown`（文件轉 Markdown 的指令）、draw.io 桌面版 32.7.4（`drawio`，已包成無頭執行，可匯出 PNG/SVG/PDF）、Graphviz（`dot`） |
+| Docker | `docker` CLI、compose、buildx；dockerd 是同一組服務裡的 `docker` 容器（`docker:dind-rootless`） |
 | repo 管理 | `mr`（myrepos）、`tokei` |
 | 其他 | git、tmux、ripgrep、fd、fzf、jq、neovim、vim、htop、build-essential 等 |
 
@@ -80,7 +82,7 @@
 
 1. 打開 `https://<網域>/`，通過 Cloudflare Access → 看到「輸入工號」。
 2. 輸入你的工號（例如 `USER1`）→ 進到 session 選單，`main` 已經在清單裡（如果被關掉了，會補建並直接進去），目錄是 `/workspace/USER1`，裡面已經跑著 `claude --remote-control USER1`。
-3. 第一次使用時，由一個人在終端機裡分別執行 `claude`、`gemini`、`codex` 登入 → 憑證存在共用家目錄，之後所有人、重建容器都不用重新登入。Remote Control 要用 claude.ai 帳號登入（不能用 API key）。
+3. 第一次使用時，由一個人在終端機裡分別執行 `claude`、`agy`、`codex` 登入 → 憑證存在共用家目錄，之後所有人、重建容器都不用重新登入。Remote Control 要用 claude.ai 帳號登入（不能用 API key）。
 4. 在 `main` 裡直接用 claude，或打開 claude.ai/code、Claude 手機 App，從清單裡找名稱是你工號的 session 接著操作。
 5. 按 `Ctrl+B d` 回到 session 選單，可以再開其他 session。
 
@@ -119,6 +121,15 @@ agent-git-setup
 
 測試：`agent-git-ssh -T git@github.com`（直接打 `ssh` 不會用到工號的金鑰）。設定後自己目錄底下連 GitHub 一律走 SSH，公鑰沒貼到 GitHub 前 clone／pull 會 `Permission denied`。admin 容器不受影響，照用 admin 專用的 `~/.ssh`。
 
+#### Docker
+
+終端機裡直接打 `docker`、`docker compose`、`docker buildx`，不用另外設定。它們連到同一組服務裡的 `docker` 容器（rootless dockerd），不是主機的 Docker。
+
+- **連自己開的埠**：`docker run -p 8080:80 nginx` 之後用 `http://docker:8080` 連，不是 `localhost`。
+- **掛目錄**：`-v` 與 compose 的 bind mount 只認得 `/workspace` 底下的路徑（例如 `-v "$PWD":/app`）；容器裡寫出來的檔案，擁有者跟自己建的一樣。`/repos` 與家目錄掛不進去。
+- **對外連線**：容器與 `docker build` 自動經 egress proxy（設定在 `~/.docker/config.json` 的 `proxies`），跟終端機一樣連不到內網。
+- **大家共用**：所有工號用同一個 dockerd，`docker ps` 看得到別人的容器，也停得掉；容器名稱建議加上工號。
+
 #### admin 入口
 
 `https://<網域>/admin` 只收 `AGENT_ADMINS` 裡的工號，輸入工號後還要密碼（錯 3 次鎖 30 秒）。進去後：
@@ -142,6 +153,7 @@ agent-git-setup
 - **工號只是「軟區分」**：防止大家搶同一個畫面，不是權限控管。所有人在容器裡都是同一個 Linux 帳號 `dev`，共用同一份 Agent 登入（同一份訂閱額度與對話紀錄），也看得到彼此的 workspace 與 git 金鑰；懂 tmux 的人可以自己 attach 到別人的 socket。只適合彼此信任的同事。
 - **admin 密碼也是軟區分**：一般工號在自己的容器裡看不到 `/repos`，但讀得到環境變數裡的密碼雜湊。真正擋人的是 Cloudflare Access。
 - **真正的門是 Cloudflare Access**。ttyd 本身沒有密碼（`TTYD_CREDENTIAL` 可以選填第二道）。
+- **Docker 也是共用的**：所有工號共用同一個 dockerd，看得到、也停得掉、刪得掉彼此的容器與 image。dockerd 是 rootless 的，但為了能跑容器，`docker` 容器關掉了 seccomp、AppArmor 等限制，安全邊界比其他容器寬。
 - **程式碼要勤 commit／push**：這是防止 Agent 誤刪檔案最有效的保護。
 
 ---

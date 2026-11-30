@@ -34,6 +34,24 @@ if [ ! -f "$HOME/.claude/settings.json" ]; then
   say '已寫入預設的 ~/.claude/settings.json'
 fi
 
+# Docker：同仁跑的容器與 docker build 也只能經 egress 出去（dind 只接 internal 網路）。
+# 在 ~/.docker/config.json 設好 proxies，docker 會自動把 proxy 變數帶進容器與 build。
+# 已經有 proxies.default 就不動（同仁自己改過的照用），其他欄位（docker login 的 auths 等）保留。
+DOCKER_CFG="$HOME/.docker/config.json"
+mkdir -p "$HOME/.docker"
+[ -s "$DOCKER_CFG" ] || echo '{}' > "$DOCKER_CFG"
+if ! jq -e '.proxies.default' "$DOCKER_CFG" >/dev/null 2>&1; then
+  tmp="$(mktemp)"
+  if jq --arg p "$HTTP_PROXY" --arg n "$NO_PROXY" \
+      '.proxies.default = {httpProxy: $p, httpsProxy: $p, noProxy: $n}' "$DOCKER_CFG" > "$tmp"; then
+    mv "$tmp" "$DOCKER_CFG"
+    say '已在 ~/.docker/config.json 設定 proxy（docker 容器與 build 經 egress 對外）'
+  else
+    rm -f "$tmp"
+    say "警告：$DOCKER_CFG 不是合法的 JSON，沒有寫入 docker proxy 設定"
+  fi
+fi
+
 # ── 工號 workspace ────────────────────────────────────────
 # AGENT_USERS 是逗號分隔的工號清單，例如 "USER1,USER2"。
 IFS=',' read -r -a users <<< "${AGENT_USERS:-}"

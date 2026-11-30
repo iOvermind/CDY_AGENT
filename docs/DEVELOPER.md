@@ -272,7 +272,9 @@ bash tests/run.sh
 | 讀寫 `/repos`（只有 admin 容器） | admin 管理所有 repo |
 | 經 egress 對外連 HTTP／HTTPS、CONNECT 22 與 443 | Agent 呼叫 API、套件下載、git |
 
-**刻意不要的權限**：`cap_drop: ALL`、`no-new-privileges`；不接對外網路、不 publish 任何埠（只 `expose`）；egress 擋掉私網段，所以連不到區域網路與主機本身；同仁的容器沒有 `/repos`，也看不到 admin 的 SSH 金鑰。
+**例外：`docker` 容器**。rootless dockerd 要建 user namespace 與容器網路，所以它沒有 `cap_drop: ALL`、`no-new-privileges`，並設 `seccomp`、`apparmor`、`systempaths` 為 `unconfined`、給 `/dev/net/tun`；不給 `privileged`，dockerd 以 3000 執行。它只接 internal、只掛 `/workspace`，連線要 TLS client 憑證。
+
+**刻意不要的權限**（agent、admin、filebrowser、egress）：`cap_drop: ALL`、`no-new-privileges`；不接對外網路、不 publish 任何埠（只 `expose`）；egress 擋掉私網段，所以連不到區域網路與主機本身；同仁的容器沒有 `/repos`，也看不到 admin 的 SSH 金鑰。
 
 ### 9.3 依賴來源與鎖檔
 

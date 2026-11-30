@@ -13,12 +13,14 @@
 | `https://<網域>/` | `agent`（`AGENT_ROLE=user`） | `AGENT_USERS` | `/workspace`（同仁的程式碼） |
 | `https://<網域>/admin` | `admin`（`AGENT_ROLE=admin`、`TTYD_BASE_PATH=/admin`） | `AGENT_ADMINS` + 密碼 | `/repos`（放所有 repo 的上層目錄）、`/workspace` |
 | `https://<網域>/files` | `filebrowser`（`gtstef/filebrowser:2-stable`） | 跟 `/` 同一個 Access，filebrowser 本身不驗證 | `/workspace`（掛到 `/srv`，可讀寫；各工號的 `.agent` 不顯示） |
-| — | `egress`（squid） | agent、admin 的對外連線 | 無（設定烤在 image 裡） |
+| — | `docker`（`docker:dind-rootless`） | agent、admin 的 `docker` 指令（TLS，port 2376） | `/workspace`；volume `docker-data`（image、容器、build 快取）、`docker-certs`（TLS 憑證，agent、admin 唯讀掛） |
+| — | `egress`（squid） | agent、admin、docker 的對外連線 | 無（設定烤在 image 裡） |
 | — | `cloudflared` | Cloudflare Tunnel | 無 |
 
 - **一般同仁的容器裡根本沒有 `/repos`**。這是拆兩個容器的原因：容器裡大家都是同一個 Linux 帳號 `dev`，同一個容器擋不住誰 `cd` 到哪。
 - 兩個容器共用家目錄（Agent 登入一次兩邊都能用、`~/.mrconfig` 同一份）與 tmux socket 目錄（`/path/to/tmux`），admin 才附接得到同仁的 session。
-- **網路**：agent、admin 只接 `internal` 網路（沒有對外路由，也連不到區域網路與主機本身），對外一律經 egress proxy；egress 用黑名單擋掉私網段（RFC1918、100.64/10、169.254/16、127/8 等），CONNECT 只放行 22 與 443。不需要動主機防火牆。
+- **Docker**：`docker` 容器跑 rootless dockerd，啟動時先把 image 裡的 rootless 使用者改成 3000:3000（跟 `/workspace` 擁有者一致）再交給原本的 entrypoint。不是 privileged，但要 `seccomp`、`apparmor`、`systempaths` 三個 `unconfined` 與 `/dev/net/tun`（主機要有這個裝置，TrueNAS SCALE 預設有）。只掛 `/workspace`，所以同仁的 `-v` 只能掛 `/workspace` 底下的路徑，碰不到 `/repos`。所有工號共用這一個 dockerd。資源上限 4 CPU、8 GB。
+- **網路**：agent、admin、docker 只接 `internal` 網路（沒有對外路由，也連不到區域網路與主機本身），對外一律經 egress proxy；egress 用黑名單擋掉私網段（RFC1918、100.64/10、169.254/16、127/8 等），CONNECT 只放行 22 與 443。不需要動主機防火牆。
 
 ## 2. 資料目錄
 
@@ -94,7 +96,7 @@ ssh -T git@github.com                        # 第一次問指紋輸入 yes
 1. 照 §2 建資料目錄。
 2. 在 Dockhand 貼 [`compose.hub.yaml`](../compose.hub.yaml)，把 `/path/to/...` 換成實際路徑，填 `TUNNEL_TOKEN`、`ADMIN_PASSWORD_HASH`，視需要改 `AGENT_USERS`、`AGENT_ADMINS`。
 3. 照 §5 設 Cloudflare。
-4. 進終端機後，由一個人登入三個 Agent（`claude`、`gemini`、`codex`），憑證存在 `/path/to/home`，重建容器不用重新登入。
+4. 進終端機後，由一個人登入三個 Agent（`claude`、`agy`、`codex`），憑證存在 `/path/to/home`，重建容器不用重新登入。
 
 完成狀態：`docker ps` 看到 agent、admin 為 `healthy`（健康檢查是 ttyd 回應 `http://127.0.0.1:7681/`），cloudflared 在兩者 healthy 後才啟動。
 
